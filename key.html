@@ -125,21 +125,30 @@
       finalKeyText.textContent = keyStr;
     }
 
-    // Kiểm tra: CHỈ KHI ĐƯỢC TÍNH TIỀN MỚI HIỆN KEY, KHÔNG ĐƯỢC TÍNH TIỀN -> KHÔNG HIỆN KEY!
+    // Kiểm tra 7 lớp bảo mật: CHỈ KHI ĐƯỢC TÍNH TIỀN MỚI LẤY KEY TỪ DATABASE HIỆN RA (URL tuyệt đối không chứa sẵn Key)
     (async function checkViewAndRenderKey() {
       if (!taskIdParam || !sigParam) {
         showBlockedNoKey('Không tìm thấy phiên vượt link hợp lệ (Bạn không đi qua Link Rút Gọn).');
         return;
       }
 
-      await pullRemoteDatabase(true);
+      const [, arrivalIpInfo] = await Promise.all([
+        pullRemoteDatabase(true),
+        detectClientIpFast()
+      ]);
 
       // Truy vấn thêm trực tiếp Server TrafficSo1 xem Mã Link rút gọn (trafficShortId) đã thực sự được giải mã chưa
       const existingTask = getAllKeyTasks().find(t => t.id === taskIdParam);
+      if (existingTask && existingTask.gameName) {
+        document.getElementById('destGameName').textContent = existingTask.gameName;
+        if (existingTask.gameIcon) {
+          document.getElementById('destGameIcon').src = existingTask.gameIcon + '?v=hd';
+        }
+      }
+
       if (existingTask && existingTask.trafficShortId) {
         const ts1Check = await verifyLinkCompletedOnTrafficSo1Server(existingTask.trafficShortId);
         if (ts1Check.verified === false && ts1Check.stillHasKeyword) {
-          // Nếu trên Server TrafficSo1 mã link đó vẫn còn nguyên câu hỏi từ khoá (nghĩa là User chưa giải mã xong trên TrafficSo1 mà dùng tool bypass nhảy cóc sang key.html)
           const allTasks = getAllKeyTasks();
           const idx = allTasks.findIndex(t => t.id === taskIdParam);
           if (idx !== -1) {
@@ -155,7 +164,7 @@
         }
       }
 
-      const updatedTask = verifyAndMarkTaskReachedDestination(taskIdParam, sigParam, document.referrer);
+      const updatedTask = verifyAndMarkTaskReachedDestination(taskIdParam, sigParam, document.referrer, arrivalIpInfo);
 
       // Kiểm tra đối chiếu trực tiếp Tổng View & Tổng Thu Nhập trên tài khoản TrafficSo1 (minh220809) sau khi User vượt xong
       if (updatedTask) {

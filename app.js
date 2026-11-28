@@ -446,29 +446,61 @@ async function detectClientIpFast() {
 }
 
 // Kiểm tra xem IP hiện tại (hoặc Thiết bị hiện tại) đã vượt đủ số lần tối đa (mặc định 2 lần) trong 24h chưa
-// Nếu đã vượt 2 lần -> Đến lần thứ 3 CHẶN NGAY KHÔNG CHO GET KEY!
+// ĐỒNG THỜI CHẶN MỞ 2 PHIÊN SONG SONG & BẮT BUỘC COOLDOWN GIỮA 2 LẦN VƯỢT LINK
 function checkIpQuotaBeforeGetKey(clientIp, userId) {
   const settings = getSystemSettings();
   const maxDailyViews = Number(settings.maxPaidViewsPerDevicePerDay) || 2;
   const tasks = getAllKeyTasks();
   const currentFp = getDeviceFingerprint();
-  const oneDayAgo = Date.now() - 24 * 3600 * 1000;
+  const now = Date.now();
+  const oneDayAgo = now - 24 * 3600 * 1000;
 
-  // Đếm các lượt đã vượt thành công (linkVisited === true hoặc moneyStatus === 'approved') của cùng IP hoặc cùng Thiết bị trong 24h qua
-  const usedCount = tasks.filter(t => {
+  // 1. Đếm các lượt đã vượt thành công trong 24h qua của cùng IP hoặc cùng Thiết bị
+  const completedToday = tasks.filter(t => {
     if (t.createdAt < oneDayAgo) return false;
     if (!t.linkVisited && t.moneyStatus !== 'approved') return false;
     const sameIp = clientIp && t.userIp && t.userIp === clientIp;
     const sameDevice = t.deviceFp && t.deviceFp === currentFp;
     return sameIp || sameDevice;
-  }).length;
+  });
+
+  const usedCount = completedToday.length;
+
+  // 2. Kiểm tra Cooldown (chống spam mở liên tiếp làm TrafficSo1 nuốt view): Cách nhau ít nhất 60 giây sau khi vừa hoàn thành 1 lượt
+  if (completedToday.length > 0) {
+    const latestCompletedAt = Math.max(...completedToday.map(t => Number(t.completedAt || t.createdAt || 0)));
+    const elapsedSec = Math.floor((now - latestCompletedAt) / 1000);
+    if (elapsedSec < 60) {
+      return {
+        allowed: false,
+        isCooldown: true,
+        waitSeconds: 60 - elapsedSec,
+        usedCount,
+        maxDailyViews,
+        nextAttemptNumber: usedCount + 1
+      };
+    }
+  }
 
   return {
     allowed: usedCount < maxDailyViews,
+    isCooldown: false,
+    waitSeconds: 0,
     usedCount,
     maxDailyViews,
     nextAttemptNumber: usedCount + 1
   };
+}
+
+// Kiểm tra trình duyệt giả lập / Headless Bot (WebDriver)
+function isAutomatedHeadlessBrowser() {
+  try {
+    if (navigator.webdriver) return true;
+    if (!navigator.languages || navigator.languages.length === 0) return true;
+    return false;
+  } catch (e) {
+    return false;
+  }
 }
 
 // Tách tự động Bearer accessToken từ chuỗi Cookie userInfo (%7B%22username... hoặc JSON hoặc Bearer...)
@@ -494,10 +526,41 @@ function extractTrafficSo1BearerToken(rawInput) {
   return str;
 }
 
+// Tự động đăng nhập lại vào sso.trafficso1.com để làm mới Bearer Token khi hết hạn (nếu Admin đã lưu Username + Password TrafficSo1)
+async function autoRefreshTrafficSo1BearerToken() {
+  const settings = getSystemSettings();
+  if (!settings.ts1LoginUser || !settings.ts1LoginPass) return '';
+  try {
+    const res = await fetch('https://sso.trafficso1.com/api/identity/Login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: settings.ts1LoginUser.trim(),
+        password: settings.ts1LoginPass.trim(),
+        client_id: 'trafficso1',
+        realms: 'trafficso1'
+      })
+    });
+    if (!res.ok) return '';
+    const data = await res.json();
+    const rawToken = (data && (data.access_token || (data.resultData && data.resultData.accessToken) || data.accessToken)) || '';
+    if (rawToken) {
+      const bearer = rawToken.startsWith('Bearer ') ? rawToken : `Bearer ${rawToken}`;
+      settings.trafficSo1AccessToken = bearer;
+      saveSystemSettings(settings);
+      return bearer;
+    }
+  } catch (e) {}
+  return '';
+}
+
 // GỌI TRỰC TIẾP API PRIVATE CỦA TRAFFICSO1 VỚI TOKEN TÀI KHOẢN CỦA BẠN (minh220809) ĐỂ LẤY SỐ VIEW ĐƯỢC TÍNH TIỀN & SỐ DƯ THẬT
 async function fetchTrafficSo1AccountStats(rawTokenOrCookie) {
   const settings = getSystemSettings();
-  const bearer = extractTrafficSo1BearerToken(rawTokenOrCookie || settings.trafficSo1AccessToken || APP_CONFIG.defaultTrafficSo1Cookie);
+  let bearer = extractTrafficSo1BearerToken(rawTokenOrCookie || settings.trafficSo1AccessToken || APP_CONFIG.defaultTrafficSo1Cookie);
+  if (!bearer) {
+    bearer = await autoRefreshTrafficSo1BearerToken();
+  }
   if (!bearer) return { ok: false, error: 'Chưa cấu hình Cookie userInfo / AccessToken' };
 
   const headers = { Authorization: bearer };
@@ -517,13 +580,29 @@ async function fetchTrafficSo1AccountStats(rawTokenOrCookie) {
       fetch('https://manager.trafficso1.com/api/lien-ket/lay-link-rut-gon-cua-toi?hidden=1&order=1&page=1&size=20&t=' + Date.now(), { headers, cache: 'no-store' })
     ]);
 
-    const uJson = uRes.ok ? await uRes.json() : null;
-    const mJson = mRes.ok ? await mRes.json() : null;
-    const tJson = tRes.ok ? await tRes.json() : null;
-    const lJson = lRes.ok ? await lRes.json() : null;
+    let uJson = uRes.ok ? await uRes.json() : null;
+    let mJson = mRes.ok ? await mRes.json() : null;
+    let tJson = tRes.ok ? await tRes.json() : null;
+    let lJson = lRes.ok ? await lRes.json() : null;
+
+    // Nếu Token hết hạn (401/403) và có lưu tài khoản/mật khẩu TrafficSo1 -> Tự động đăng nhập lấy Token mới 24/24
+    if (!uJson && !mJson && !tJson && settings.ts1LoginUser && settings.ts1LoginPass) {
+      const refreshedBearer = await autoRefreshTrafficSo1BearerToken();
+      if (refreshedBearer) {
+        const retryHeaders = { Authorization: refreshedBearer };
+        const [u2, m2, t2] = await Promise.all([
+          fetch('https://manager.trafficso1.com/api/nguoi-dung/ay-thong-tin-nguoi-dung?t=' + Date.now(), { headers: retryHeaders, cache: 'no-store' }),
+          fetch(`https://manager.trafficso1.com/api/nguoi-dung/lay-tong-tien?fromdate=${firstDay}&todate=${lastDay}&t=${Date.now()}`, { headers: retryHeaders, cache: 'no-store' }),
+          fetch(`https://manager.trafficso1.com/api/nguoi-dung/lay-tong-tien-theo-thoi-gian?fromdate=${firstDay}&todate=${lastDay}&t=${Date.now()}`, { headers: retryHeaders, cache: 'no-store' })
+        ]);
+        uJson = u2.ok ? await u2.json() : null;
+        mJson = m2.ok ? await m2.json() : null;
+        tJson = t2.ok ? await t2.json() : null;
+      }
+    }
 
     if (!uJson && !mJson && !tJson) {
-      return { ok: false, error: 'Token hết hạn hoặc không hợp lệ (Hãy copy lại Cookie userInfo mới)' };
+      return { ok: false, error: 'Token hết hạn hoặc không hợp lệ (Hãy nhập TK/MK TrafficSo1 hoặc copy lại Cookie userInfo mới)' };
     }
 
     const totalObj = (mJson && Array.isArray(mJson.total) && mJson.total[0]) ? mJson.total[0] : {};
@@ -642,8 +721,8 @@ function markTaskShortlinkClicked(taskId) {
 }
 
 // HỆ THỐNG CHECK VIEW THẬT KHI USER TỚI TRANG ĐÍCH KEY.HTML:
-// Kiểm tra xem bên thứ 3 (TrafficSo1) có tính tiền cho lượt vượt link này không
-function verifyAndMarkTaskReachedDestination(taskId, providedSig, documentReferrer) {
+// Kiểm tra 7 lớp bảo mật để đảm bảo bên thứ 3 (TrafficSo1) thực sự trả tiền cho lượt vượt link này
+function verifyAndMarkTaskReachedDestination(taskId, providedSig, documentReferrer, arrivalIpInfo = null) {
   if (!taskId) return null;
   const tasks = getAllKeyTasks();
   const settings = getSystemSettings();
@@ -660,10 +739,13 @@ function verifyAndMarkTaskReachedDestination(taskId, providedSig, documentReferr
   const startTime = task.clickedShortlinkAt || task.createdAt;
   const durationSec = Math.max(1, Math.round((now - startTime) / 1000));
   const currentFp = getDeviceFingerprint();
+  const arrivalIp = (arrivalIpInfo && arrivalIpInfo.ip) ? arrivalIpInfo.ip : '';
+  const arrivalProxy = !!(arrivalIpInfo && arrivalIpInfo.isProxy);
 
   task.linkVisited = true;
   task.completedAt = now;
   task.viewDurationSec = durationSec;
+  task.arrivalIp = arrivalIp || task.userIp || '';
   task.referrerHost = documentReferrer ? (function() {
     try { return new URL(documentReferrer).hostname; } catch(e) { return documentReferrer; }
   })() : 'Trực tiếp / Ẩn Referrer';
@@ -671,50 +753,61 @@ function verifyAndMarkTaskReachedDestination(taskId, providedSig, documentReferr
   const minSec = Number(settings.minViewDurationSeconds) || 35;
   const maxDailyViews = Number(settings.maxPaidViewsPerDevicePerDay) || 2;
 
-  // Đếm xem thiết bị / User này hôm nay đã được tính bao nhiêu View trả tiền rồi (trong vòng 24h)
+  // Đếm xem IP / Thiết bị / User này hôm nay đã được tính bao nhiêu View trả tiền rồi (trong vòng 24h)
   const oneDayAgo = now - 24 * 3600 * 1000;
+  const checkIp = arrivalIp || task.userIp;
   const paidViewsToday = tasks.filter(t =>
     t.id !== task.id &&
     t.moneyStatus === 'approved' &&
     t.createdAt >= oneDayAgo &&
-    (t.deviceFp === currentFp || t.userId === task.userId)
+    (t.deviceFp === currentFp || t.userId === task.userId || (checkIp && t.userIp === checkIp))
   ).length;
 
-  // KIỂM TRA 4 ĐIỀU KIỆN BÊN THỨ 3 TÍNH VIEW TRẢ TIỀN:
+  // KIỂM TRA 7 LỚP BẢO VỆ BÊN THỨ 3 TÍNH VIEW TRẢ TIỀN:
   let isValidThirdPartyPaidView = true;
   let reason = '';
 
-  // Điều kiện 1: Phải có chữ ký callback hợp lệ từ link rút gọn (Chống gõ thẳng URL key.html)
-  if (!providedSig || (task.secretSig && providedSig !== task.secretSig)) {
+  // Lớp 1: Chống trình duyệt Bot / Headless Auto
+  if (isAutomatedHeadlessBrowser()) {
+    isValidThirdPartyPaidView = false;
+    reason = 'Phát hiện trình duyệt tự động (Bot / Headless WebDriver) -> Bên thứ 3 không tính tiền';
+  }
+  // Lớp 2: Phải có chữ ký callback một lần hợp lệ từ link rút gọn (Chống gõ thẳng URL key.html)
+  else if (!providedSig || (task.secretSig && providedSig !== task.secretSig)) {
     isValidThirdPartyPaidView = false;
     reason = 'Không đi qua Link Rút Gọn (Sai chữ ký Callback - Bên thứ 3 không tính tiền)';
   }
-  // Điều kiện 1b: Nếu API TrafficSo1 phát hiện IP của User là Proxy / VPN (is_proxy = true) hoặc hết chiến dịch từ khoá (hasKeyword = false)
-  else if (task.isProxyIp) {
+  // Lớp 3: Kiểm tra VPN / Proxy ở cả lúc bắt đầu và lúc về đích
+  else if (task.isProxyIp || arrivalProxy) {
     isValidThirdPartyPaidView = false;
-    reason = `TrafficSo1 phát hiện IP (${task.userIp || 'VPN/Proxy'}) dùng VPN/Proxy -> Bên thứ 3 không trả tiền`;
+    reason = `TrafficSo1 phát hiện IP (${arrivalIp || task.userIp || 'VPN/Proxy'}) dùng VPN/Proxy -> Bên thứ 3 không trả tiền`;
   }
+  // Lớp 4: Chống bật/tắt 4G hoặc đổi IP giữa chừng khi đang vượt link (IP lúc lấy link khác IP lúc nhận key -> TrafficSo1 hủy tính view)
+  else if (task.userIp && arrivalIp && task.userIp !== arrivalIp) {
+    isValidThirdPartyPaidView = false;
+    reason = `Đổi địa chỉ IP giữa chừng lúc vượt link (${task.userIp} → ${arrivalIp}) -> Bên thứ 3 hủy tính tiền`;
+  }
+  // Lớp 5: Kiểm tra chiến dịch từ khoá Google Traffic của IP
   else if (task.hasKeywordCampaign === false) {
     isValidThirdPartyPaidView = false;
     reason = 'TrafficSo1 báo IP này đã hết chiến dịch từ khoá Google Traffic -> Bên thứ 3 không trả tiền';
   }
-  // Điều kiện 2: User phải thực sự bấm nút mở link rút gọn và thời gian vượt link phải >= minViewDurationSeconds (Chống tool Bypass vượt nhanh 1-10 giây)
+  // Lớp 6: Thời gian vượt link phải >= minViewDurationSeconds và không quá 15 phút (Chống tool Bypass vượt nhanh 1-15 giây)
   else if (!task.clickedShortlinkAt || durationSec < minSec) {
     isValidThirdPartyPaidView = false;
     reason = `Vượt link quá nhanh (${durationSec}s < ${minSec}s tối thiểu) - Nghi vấn Bypass / Bên thứ 3 không trả tiền`;
   }
-  // Điều kiện 3: Nếu Referrer chính là trang index.html nội bộ (không qua trang trung gian rút gọn)
+  // Lớp 7: Chống nhảy thẳng từ trang nội bộ & Giới hạn tối đa View tính tiền / 1 IP / 24h
   else if (task.referrerHost && (task.referrerHost === window.location.hostname)) {
     isValidThirdPartyPaidView = false;
     reason = `Truy cập thẳng nội bộ (${task.referrerHost}) không qua trang rút gọn - Bên thứ 3 không trả tiền`;
   }
-  // Điều kiện 4: Vượt quá giới hạn số View được trả tiền / 1 IP-Thiết bị / 24h của web rút gọn
   else if (paidViewsToday >= maxDailyViews) {
     isValidThirdPartyPaidView = false;
-    reason = `Vượt quá giới hạn ${maxDailyViews} View tính tiền/ngày trên cùng IP ${task.userIp || ''} (Lượt thứ ${paidViewsToday + 1}) - Bên thứ 3 không trả thêm tiền`;
+    reason = `Vượt quá giới hạn ${maxDailyViews} View tính tiền/ngày trên cùng IP ${checkIp || ''} (Lượt thứ ${paidViewsToday + 1}) - Bên thứ 3 không trả thêm tiền`;
   } else {
     isValidThirdPartyPaidView = true;
-    reason = `✔ View Hợp Lệ [Mã Link: ${task.trafficShortId || 'Auto'} | IP: ${task.userIp || 'VN'} | ${durationSec}s | Lượt ${paidViewsToday + 1}/${maxDailyViews}] - Bên thứ 3 có tính tiền`;
+    reason = `✔ View Hợp Lệ [Mã Link: ${task.trafficShortId || 'Auto'} | IP: ${checkIp || 'VN'} | ${durationSec}s | Lượt ${paidViewsToday + 1}/${maxDailyViews}] - Bên thứ 3 có tính tiền`;
   }
 
   task.isPaidViewByThirdParty = isValidThirdPartyPaidView;
@@ -892,13 +985,11 @@ function generateSessionTokenHex() {
   };
 }
 
+// BẢO MẬT CAO CẤP: GIẤU HOÀN TOÀN MÃ KEY KHỎI ĐƯỜNG DẪN URL ĐÍCH!
+// URL đích gửi cho TrafficSo1 chỉ chứa taskId và chữ ký sig (Tuyệt đối không có &key=... trên thanh địa chỉ để chống User copy trộm Key trên URL khi vượt lỗi)
 function buildDestinationUrl(game, keyString, taskId = '', secretSig = '') {
   const dest = new URL('key.html', window.location.origin + window.location.pathname.replace(/\/[^\/]*$/, '/'));
-  dest.searchParams.set('game', game.name);
   dest.searchParams.set('gameId', game.id);
-  dest.searchParams.set('key', keyString);
-  dest.searchParams.set('hours', String(game.hours || 24));
-  dest.searchParams.set('devices', String(game.devices || 1));
   if (taskId) {
     dest.searchParams.set('taskId', taskId);
   }

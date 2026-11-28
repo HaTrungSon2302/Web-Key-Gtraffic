@@ -478,7 +478,18 @@
       ]);
       if (ipInfo && ipInfo.ip) clientFastIp = ipInfo.ip;
 
-      // 2. Nếu phát hiện bật VPN / Proxy trên TrafficSo1 -> Chặn luôn
+      // 2. Chặn trình duyệt Bot / Headless Auto
+      if (isAutomatedHeadlessBrowser()) {
+        getStartBtn.disabled = false;
+        document.getElementById('getButtonText').textContent = 'Get Key';
+        keyMessage.hidden = false;
+        keyMessage.style.color = '#ffb6c4';
+        keyMessage.textContent = '❌ Phát hiện trình duyệt tự động (Bot / Headless)! Không thể Get Key.';
+        showToast('Trình duyệt không hợp lệ!', 'error');
+        return;
+      }
+
+      // 2b. Nếu phát hiện bật VPN / Proxy trên TrafficSo1 -> Chặn luôn
       if (ipInfo && ipInfo.isProxy) {
         getStartBtn.disabled = false;
         document.getElementById('getButtonText').textContent = 'Get Key';
@@ -489,15 +500,20 @@
         return;
       }
 
-      // 3. Nếu phát hiện IP cũ đã vượt đủ 2 lần và đây là LẦN THỨ 3 -> CHẶN NGAY KHÔNG CHO GET KEY!
+      // 3. Nếu đang trong thời gian Cooldown 60 giây hoặc phát hiện IP cũ đã vượt đủ 2 lần (lần thứ 3) -> CHẶN NGAY KHÔNG CHO GET KEY!
       const quota = checkIpQuotaBeforeGetKey(clientFastIp, user.id);
       if (!quota.allowed) {
         getStartBtn.disabled = false;
         document.getElementById('getButtonText').textContent = 'Get Key';
         keyMessage.hidden = false;
         keyMessage.style.color = '#ffb6c4';
-        keyMessage.innerHTML = `❌ <strong>Chặn Get Key:</strong> Địa chỉ IP <code>${escapeHtml(clientFastIp || 'của bạn')}</code> đã vượt đủ <strong>${quota.usedCount}/${quota.maxDailyViews} lần</strong> trong hôm nay (Đây là lần thứ ${quota.nextAttemptNumber}). Vui lòng đổi IP/4G mới hoặc quay lại vào ngày mai!`;
-        showToast(`IP ${clientFastIp || ''} đã vượt lần thứ ${quota.nextAttemptNumber} — Không cho phép Get Key!`, 'error');
+        if (quota.isCooldown) {
+          keyMessage.innerHTML = `⏳ <strong>Chống Nuốt View:</strong> Bạn vừa hoàn thành 1 lượt vượt link. Vui lòng đợi thêm <strong>${quota.waitSeconds} giây</strong> nữa mới bấm Get Key lượt tiếp theo để bên thứ 3 tính View!`;
+          showToast(`Vui lòng đợi ${quota.waitSeconds} giây trước khi vượt lượt kế tiếp!`, 'error');
+        } else {
+          keyMessage.innerHTML = `❌ <strong>Chặn Get Key:</strong> Địa chỉ IP <code>${escapeHtml(clientFastIp || 'của bạn')}</code> đã vượt đủ <strong>${quota.usedCount}/${quota.maxDailyViews} lần</strong> trong hôm nay (Đây là lần thứ ${quota.nextAttemptNumber}). Vui lòng đổi IP/4G mới hoặc quay lại vào ngày mai!`;
+          showToast(`IP ${clientFastIp || ''} đã vượt lần thứ ${quota.nextAttemptNumber} — Không cho phép Get Key!`, 'error');
+        }
         return;
       }
 

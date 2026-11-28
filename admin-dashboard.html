@@ -379,10 +379,20 @@
               </div>
               <div class="form-group">
                 <label class="get-label">🔑 Dán Cookie <code>userInfo</code> từ TrafficSo1 (Để đồng bộ Số Dư &amp; Check View 100%):</label>
-                <textarea id="setTrafficSo1Cookie" class="form-input" rows="3" placeholder="Dán chuỗi %7B%22username... ở ô Cookie Value của dòng userInfo trong F12 vào đây..."></textarea>
+                <textarea id="setTrafficSo1Cookie" class="form-input" rows="2" placeholder="Dán chuỗi %7B%22username... ở ô Cookie Value của dòng userInfo trong F12 vào đây..."></textarea>
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;flex-wrap:wrap;gap:8px;">
                   <span style="font-size:0.74rem;color:#8ee7c7;" id="ts1AccountStatusText">Tự động giải mã Bearer Token từ chuỗi %7B%22username... của bạn</span>
                   <button type="button" class="btn-sm money" id="btnTestTs1Cookie">🔍 Kiểm Tra Kết Nối TrafficSo1</button>
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                <div class="form-group">
+                  <label class="get-label">🔄 Tài Khoản Đăng Nhập TrafficSo1 (Tự gia hạn Token 24/24):</label>
+                  <input type="text" id="setTs1LoginUser" class="form-input" placeholder="VD: minh220809">
+                </div>
+                <div class="form-group">
+                  <label class="get-label">🔒 Mật Khẩu TrafficSo1 (Tuỳ chọn):</label>
+                  <input type="password" id="setTs1LoginPass" class="form-input" placeholder="Nhập để tự động lấy Token mới khi hết hạn">
                 </div>
               </div>
               <div class="form-group">
@@ -686,6 +696,8 @@
         document.getElementById('setMinViewSec').value = settings.minViewDurationSeconds || 35;
         document.getElementById('setMaxDailyViews').value = settings.maxPaidViewsPerDevicePerDay || 2;
         document.getElementById('setTrafficSo1Cookie').value = settings.trafficSo1AccessToken || '';
+        document.getElementById('setTs1LoginUser').value = settings.ts1LoginUser || 'minh220809';
+        document.getElementById('setTs1LoginPass').value = settings.ts1LoginPass || '';
         document.getElementById('setAutoApproveMoney').checked = !!settings.autoApproveTaskMoney;
       }
     }
@@ -795,6 +807,8 @@
         minViewDurationSeconds: Number(document.getElementById('setMinViewSec').value) || 35,
         maxPaidViewsPerDevicePerDay: Number(document.getElementById('setMaxDailyViews').value) || 2,
         trafficSo1AccessToken: document.getElementById('setTrafficSo1Cookie').value.trim(),
+        ts1LoginUser: document.getElementById('setTs1LoginUser').value.trim(),
+        ts1LoginPass: document.getElementById('setTs1LoginPass').value.trim(),
         autoApproveTaskMoney: document.getElementById('setAutoApproveMoney').checked
       };
       saveSystemSettings(s);
