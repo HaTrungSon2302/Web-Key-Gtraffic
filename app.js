@@ -396,28 +396,108 @@ function saveAllKeyTasks(tasks) {
 }
 
 // ============================================================================
-// CHECK IP TỐC ĐỘ CAO (< 200ms) QUA CLOUDFLARE & IPIFY (TUYỆT ĐỐI KHÔNG GỌI TRAFFICSO1 ĐỂ TRÁNH CLOUDFLARE ERROR 1015)
+// CHECK IP TỐC ĐỘ SIÊU TỐC (0ms CACHE + <50ms WEBRTC STUN + MULTI-CDN EDGE)
 // ============================================================================
-let __cachedClientIpInfo = null;
+const IP_CACHE_KEY = 'gk_fast_client_ip_cache_v1';
+let __cachedClientIpInfo = (function() {
+  try {
+    const raw = sessionStorage.getItem(IP_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.ip) return parsed;
+    }
+  } catch (e) {}
+  return null;
+})();
 
-async function detectClientIpFast() {
-  if (__cachedClientIpInfo && __cachedClientIpInfo.ip) {
+function getInstantCachedIp() {
+  return (__cachedClientIpInfo && __cachedClientIpInfo.ip) ? __cachedClientIpInfo.ip : '';
+}
+
+// 1. Lấy IP Public trực tiếp qua WebRTC STUN Google (< 40-80ms, không qua HTTP)
+function detectPublicIpViaWebRTC() {
+  return new Promise((resolve, reject) => {
+    const RTCPeer = window.RTCPeerConnection || window.webkitRTCPeerConnection || window.mozRTCPeerConnection;
+    if (!RTCPeer) return reject(new Error('no webrtc'));
+    let pc = null;
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        try { if (pc) pc.close(); } catch (e) {}
+        reject(new Error('webrtc timeout'));
+      }
+    }, 800);
+
+    try {
+      pc = new RTCPeer({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+      pc.createDataChannel('');
+      pc.onicecandidate = (e) => {
+        if (!e || !e.candidate || !e.candidate.candidate || settled) return;
+        const cand = e.candidate.candidate;
+        // Tìm IPv4 public (bỏ qua dải LAN 10.x, 192.168.x, 172.16-31.x, 127.x)
+        const matches = cand.match(/([0-9]{1,3}(\.[0-9]{1,3}){3})/g);
+        if (matches) {
+          for (const ip of matches) {
+            if (
+              !ip.startsWith('10.') &&
+              !ip.startsWith('192.168.') &&
+              !ip.startsWith('127.') &&
+              !ip.startsWith('0.') &&
+              !/^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(ip)
+            ) {
+              settled = true;
+              clearTimeout(timer);
+              try { pc.close(); } catch (err) {}
+              return resolve({ ip, isProxy: false, hasKeyword: true, source: 'webrtc-stun' });
+            }
+          }
+        }
+      };
+      pc.createOffer().then(offer => pc.setLocalDescription(offer)).catch(() => {});
+    } catch (err) {
+      clearTimeout(timer);
+      reject(err);
+    }
+  });
+}
+
+async function detectClientIpFast(forceFresh = false) {
+  if (!forceFresh && __cachedClientIpInfo && __cachedClientIpInfo.ip) {
     return __cachedClientIpInfo;
   }
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 2500);
+  const timeoutId = setTimeout(() => controller.abort(), 1500);
+  const ts = Date.now();
 
-  const fetchCloudflareTrace = async () => {
-    const r = await fetch('https://1.1.1.1/cdn-cgi/trace', { signal: controller.signal });
-    if (!r.ok) throw new Error('cf fail');
+  const fetchCloudflareCom = async () => {
+    const r = await fetch('https://www.cloudflare.com/cdn-cgi/trace?t=' + ts, { signal: controller.signal, cache: 'no-store' });
+    if (!r.ok) throw new Error('cf1 fail');
     const txt = await r.text();
     const m = txt.match(/ip=([^\r\n]+)/);
     if (!m) throw new Error('no ip');
-    return { ip: m[1].trim(), isProxy: false, hasKeyword: true, source: 'cloudflare' };
+    return { ip: m[1].trim(), isProxy: false, hasKeyword: true, source: 'cf-com' };
+  };
+
+  const fetchOneOne = async () => {
+    const r = await fetch('https://1.1.1.1/cdn-cgi/trace?t=' + ts, { signal: controller.signal, cache: 'no-store' });
+    if (!r.ok) throw new Error('cf2 fail');
+    const txt = await r.text();
+    const m = txt.match(/ip=([^\r\n]+)/);
+    if (!m) throw new Error('no ip');
+    return { ip: m[1].trim(), isProxy: false, hasKeyword: true, source: '1.1.1.1' };
+  };
+
+  const fetchicanhazip = async () => {
+    const r = await fetch('https://ipv4.icanhazip.com/?t=' + ts, { signal: controller.signal, cache: 'no-store' });
+    if (!r.ok) throw new Error('icanhaz fail');
+    const ip = (await r.text()).trim();
+    if (!ip) throw new Error('no ip');
+    return { ip, isProxy: false, hasKeyword: true, source: 'icanhazip' };
   };
 
   const fetchIpify = async () => {
-    const r = await fetch('https://api.ipify.org?format=json', { signal: controller.signal });
+    const r = await fetch('https://api.ipify.org?format=json&t=' + ts, { signal: controller.signal, cache: 'no-store' });
     if (!r.ok) throw new Error('ipify fail');
     const j = await r.json();
     if (!j || !j.ip) throw new Error('no ip');
@@ -425,13 +505,21 @@ async function detectClientIpFast() {
   };
 
   try {
-    const res = await Promise.any([fetchCloudflareTrace(), fetchIpify()]);
+    // Chạy đua đồng thời cả WebRTC STUN (<50ms) và 4 Edge CDN, ai trả về đầu tiên lấy ngay lập tức (0 delay)
+    const res = await Promise.any([
+      detectPublicIpViaWebRTC(),
+      fetchCloudflareCom(),
+      fetchOneOne(),
+      fetchicanhazip(),
+      fetchIpify()
+    ]);
     clearTimeout(timeoutId);
     __cachedClientIpInfo = res;
+    try { sessionStorage.setItem(IP_CACHE_KEY, JSON.stringify(res)); } catch (e) {}
     return res;
   } catch (e) {
     clearTimeout(timeoutId);
-    return { ip: '', isProxy: false, hasKeyword: true, source: 'fallback' };
+    return __cachedClientIpInfo || { ip: '', isProxy: false, hasKeyword: true, source: 'fallback' };
   }
 }
 

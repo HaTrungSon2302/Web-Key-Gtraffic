@@ -458,8 +458,9 @@
 
     let currentActiveTaskId = '';
 
-    // Khởi động Check IP tốc độ cao ngay khi vào trang và hiển thị ngay dưới Số Dư Ví
-    let clientFastIp = '';
+    // Khởi động Check IP tốc độ cao (0ms từ bộ đệm + <50ms WebRTC STUN + Edge CDN) và TỰ ĐỘNG QUÉT NGẦM MỖI 1 GIÂY ĐỂ ĐỔI IP TỨC THÌ KHÔNG CẦN LOAD LẠI WEB
+    let clientFastIp = getInstantCachedIp();
+    let __isCheckingIpSilent = false;
 
     function updateUserIpDisplayBar(userObj) {
       const ipTextEl = document.getElementById('userIpText');
@@ -483,31 +484,52 @@
     }
 
     async function refreshClientIpNow(showNotification = false) {
-      __cachedClientIpInfo = null; // Xoá cache IP cũ để lấy IP mới nhất khi User vừa bật/tắt máy bay 4G
-      const ipTextEl = document.getElementById('userIpText');
-      if (ipTextEl) ipTextEl.textContent = 'Đang check...';
-      const info = await detectClientIpFast();
-      if (info && info.ip) {
-        clientFastIp = info.ip;
-      }
-      updateUserIpDisplayBar();
-      if (showNotification) {
-        const quota = checkIpQuotaBeforeGetKey(clientFastIp, '');
-        if (quota.usedCount >= quota.maxDailyViews) {
-          showToast(`IP hiện tại (${clientFastIp}) đã hết lượt (${quota.usedCount}/${quota.maxDailyViews})! Hãy bật/tắt chế độ máy bay để đổi IP mới.`, 'error');
-        } else {
-          showToast(`IP hợp lệ: ${clientFastIp} — Còn ${quota.maxDailyViews - quota.usedCount}/${quota.maxDailyViews} lượt Get Key!`);
+      if (__isCheckingIpSilent && !showNotification) return;
+      __isCheckingIpSilent = true;
+      const oldIp = clientFastIp;
+      try {
+        // Luôn lấy IP mới thực tế từ mạng (forceFresh = true) để phát hiện ngay lập tức khi User đổi 4G / Wifi mà không cần F5
+        const info = await detectClientIpFast(true);
+        if (info && info.ip) {
+          clientFastIp = info.ip;
         }
+        updateUserIpDisplayBar();
+
+        // Nếu phát hiện IP vừa thay đổi sang IP mới -> Tự động báo Toast và mở khoá nút Get Key ngay tức thì!
+        if (oldIp && clientFastIp && oldIp !== clientFastIp) {
+          keyMessage.hidden = true;
+          const quota = checkIpQuotaBeforeGetKey(clientFastIp, '');
+          showToast(`⚡ Đã tự động nhận IP mới: ${clientFastIp} (Còn ${ Math.max(0, quota.maxDailyViews - quota.usedCount) }/${quota.maxDailyViews} lượt)!`, 'success');
+        } else if (showNotification) {
+          const quota = checkIpQuotaBeforeGetKey(clientFastIp, '');
+          if (quota.usedCount >= quota.maxDailyViews) {
+            showToast(`IP hiện tại (${clientFastIp}) đã hết lượt (${quota.usedCount}/${quota.maxDailyViews})! Hãy bật/tắt chế độ máy bay để đổi IP mới.`, 'error');
+          } else {
+            showToast(`⚡ IP: ${clientFastIp} — Còn ${quota.maxDailyViews - quota.usedCount}/${quota.maxDailyViews} lượt Get Key!`);
+          }
+        }
+      } catch (e) {} finally {
+        __isCheckingIpSilent = false;
       }
     }
 
+    // Quét ngay lần đầu + Tự động quét ngầm liên tục mỗi 1 giây (1000ms) + Khi quay lại tab (focus/visibilitychange) + Khi đổi mạng
     refreshClientIpNow(false);
+    setInterval(() => refreshClientIpNow(false), 1000);
+    window.addEventListener('focus', () => refreshClientIpNow(false));
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshClientIpNow(false);
+    });
+    window.addEventListener('online', () => refreshClientIpNow(false));
+    if (navigator.connection && typeof navigator.connection.addEventListener === 'function') {
+      navigator.connection.addEventListener('change', () => refreshClientIpNow(false));
+    }
 
     document.getElementById('btnRecheckIpUser').addEventListener('click', () => {
       refreshClientIpNow(true);
     });
 
-    // Bấm Get Key -> Check IP tốc độ cao (Nếu phát hiện IP cũ vượt lần thứ 3 trong ngày -> CHẶN NGAY KHÔNG CHO GET KEY!)
+    // Bấm Get Key -> Dùng ngay IP đã có sẵn (0ms delay), không phải chờ quét lại IP!
     getKeyForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const user = getCurrentUser();
@@ -520,16 +542,14 @@
       const game = selectedGameIndex >= 0 ? GAMES_LIST[selectedGameIndex] : null;
       if (!game) return;
 
-      getStartBtn.disabled = true;
-      document.getElementById('getButtonText').textContent = '⚡ Đang Check IP Tốc Độ Cao...';
       keyMessage.hidden = true;
 
-      // 1. Đồng bộ Database mới nhất + Check IP tốc độ cao
-      const [, ipInfo] = await Promise.all([
-        pullRemoteDatabase(true),
-        detectClientIpFast()
-      ]);
-      if (ipInfo && ipInfo.ip) clientFastIp = ipInfo.ip;
+      // Nếu chưa kịp có IP trong biến nhớ thì lấy nhanh (<50ms), còn có rồi thì dùng luôn 0ms delay!
+      if (!clientFastIp) {
+        const fastInfo = await detectClientIpFast(false);
+        if (fastInfo && fastInfo.ip) clientFastIp = fastInfo.ip;
+      }
+      const ipInfo = __cachedClientIpInfo || { ip: clientFastIp, isProxy: false };
 
       // 2. Chặn trình duyệt Bot / Headless Auto
       if (isAutomatedHeadlessBrowser()) {
