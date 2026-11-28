@@ -208,6 +208,17 @@
 
         <!-- NỘI DUNG DASHBOARD CHÍNH -->
         <div id="adminMainView" hidden>
+          <!-- Hộp hiển thị Trực Tiếp Số View & Số Tiền Thực Tế trên tài khoản TrafficSo1 (minh220809) -->
+          <div class="hidden-links-banner" style="border-color:rgba(142,231,199,0.5);background:rgba(6,24,18,0.85);">
+            <div>
+              <strong style="color:#8ee7c7;">📊 Đồng Bộ Trực Tiếp Tài Khoản TrafficSo1 (<span id="ts1LiveUser">minh220809</span>):</strong>
+              <div style="margin-top:4px;color:#dbe5f6;font-size:0.84rem;" id="ts1LiveSummary">
+                Đang tải dữ liệu View &amp; Thu nhập thực tế từ manager.trafficso1.com...
+              </div>
+            </div>
+            <button type="button" class="btn-sm ok" id="btnRefreshTs1Live">🔄 Cập Nhật Số View &amp; Tiền TrafficSo1</button>
+          </div>
+
           <!-- Hộp lưu đường dẫn 2 Link Ẩn cho Admin copy gửi riêng cho User -->
           <div class="hidden-links-banner">
             <div>
@@ -358,6 +369,14 @@
                   <label class="get-label">Số View Tính Tiền Tối Đa / 1 IP / Ngày:</label>
                   <input type="number" id="setMaxDailyViews" class="form-input" min="1" max="20" value="2" required>
                   <div style="font-size:0.73rem;color:#94a3b8;margin-top:3px;">TrafficSo1 thường tính 1-2 view/IP/ngày</div>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="get-label">🔑 Dán Cookie <code>userInfo</code> từ TrafficSo1 (Để đồng bộ Số Dư &amp; Check View 100%):</label>
+                <textarea id="setTrafficSo1Cookie" class="form-input" rows="3" placeholder="Dán chuỗi %7B%22username... ở ô Cookie Value của dòng userInfo trong F12 vào đây..."></textarea>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;flex-wrap:wrap;gap:8px;">
+                  <span style="font-size:0.74rem;color:#8ee7c7;" id="ts1AccountStatusText">Tự động giải mã Bearer Token từ chuỗi %7B%22username... của bạn</span>
+                  <button type="button" class="btn-sm money" id="btnTestTs1Cookie">🔍 Kiểm Tra Kết Nối TrafficSo1</button>
                 </div>
               </div>
               <div class="form-group">
@@ -649,8 +668,53 @@
       document.getElementById('setAutoVerifyView').checked = settings.autoVerifyThirdPartyView !== false;
       document.getElementById('setMinViewSec').value = settings.minViewDurationSeconds || 35;
       document.getElementById('setMaxDailyViews').value = settings.maxPaidViewsPerDevicePerDay || 2;
+      document.getElementById('setTrafficSo1Cookie').value = settings.trafficSo1AccessToken || '';
       document.getElementById('setAutoApproveMoney').checked = !!settings.autoApproveTaskMoney;
     }
+
+    document.getElementById('btnTestTs1Cookie').addEventListener('click', async () => {
+      const raw = document.getElementById('setTrafficSo1Cookie').value.trim();
+      const statusEl = document.getElementById('ts1AccountStatusText');
+      if (!raw) {
+        showToast('Vui lòng dán giá trị Cookie userInfo vào ô trước!', 'error');
+        return;
+      }
+      statusEl.textContent = '⏳ Đang kết nối manager.trafficso1.com...';
+      const res = await fetchTrafficSo1AccountStats(raw);
+      if (!res.ok) {
+        statusEl.style.color = '#ffb6c4';
+        statusEl.textContent = '❌ ' + res.error;
+        showToast(res.error, 'error');
+        return;
+      }
+      const u = res.userInfo;
+      statusEl.style.color = '#8ee7c7';
+      statusEl.textContent = `✔ Đã kết nối TK TrafficSo1: ${u.user_name || u.email || 'minh220809'} | View hôm nay: ${res.todayPaidViews} View ($${res.todayEarnUSD}) | Tổng tháng: ${res.totalPaidViewsMonth} View ($${res.totalEarnUSDMonth})`;
+      showToast('Kết nối trực tiếp tài khoản TrafficSo1 thành công!');
+    });
+
+    async function refreshTrafficSo1LiveBanner() {
+      const sumEl = document.getElementById('ts1LiveSummary');
+      const userEl = document.getElementById('ts1LiveUser');
+      if (!sumEl) return;
+      const res = await fetchTrafficSo1AccountStats();
+      if (!res.ok) {
+        sumEl.innerHTML = `<span style="color:#ffb6c4;">⚠ ${res.error}</span>`;
+        return;
+      }
+      userEl.textContent = res.userInfo.user_name || 'minh220809';
+      sumEl.innerHTML = `
+        • View Tính Tiền Hôm Nay (28/11): <strong style="color:#54e4ff;font-size:0.95rem;">${res.todayPaidViews} View</strong> (Thu nhập hôm nay: <strong style="color:#8ee7c7;">$${res.todayEarnUSD}</strong>)
+        &nbsp;|&nbsp;
+        • Tổng View Tính Tiền Tháng Này: <strong style="color:#54e4ff;font-size:0.95rem;">${res.totalPaidViewsMonth} View</strong> (Số dư khả dụng: <strong style="color:#ffe699;">$${res.availableUSD}</strong>)
+      `;
+    }
+
+    document.getElementById('btnRefreshTs1Live').addEventListener('click', () => {
+      refreshTrafficSo1LiveBanner();
+      showToast('Đã đồng bộ số View & Thu nhập mới nhất từ TrafficSo1!');
+    });
+    refreshTrafficSo1LiveBanner();
 
     document.getElementById('btnApproveAllPendingTasks').addEventListener('click', () => {
       const tasks = getAllKeyTasks();
@@ -687,10 +751,11 @@
         autoVerifyThirdPartyView: document.getElementById('setAutoVerifyView').checked,
         minViewDurationSeconds: Number(document.getElementById('setMinViewSec').value) || 35,
         maxPaidViewsPerDevicePerDay: Number(document.getElementById('setMaxDailyViews').value) || 2,
+        trafficSo1AccessToken: document.getElementById('setTrafficSo1Cookie').value.trim(),
         autoApproveTaskMoney: document.getElementById('setAutoApproveMoney').checked
       };
       saveSystemSettings(s);
-      showToast('Đã lưu cài đặt bộ lọc Check View & mức thưởng!');
+      showToast('Đã lưu cài đặt bộ lọc Check View & Cookie TrafficSo1!');
     });
 
     window.addEventListener('storage', () => {

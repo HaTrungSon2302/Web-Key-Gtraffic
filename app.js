@@ -25,6 +25,9 @@ const APP_CONFIG = {
   // Giới hạn tối đa số View được tính tiền trên cùng 1 Thiết bị / IP trong 24 giờ (Giống quy định tính tiền 1-2 view/IP/ngày của TrafficSo1)
   maxPaidViewsPerDevicePerDay: 2,
 
+  // Cookie userInfo / Bearer AccessToken của tài khoản TrafficSo1 (minh220809) để đọc trực tiếp Tổng View & Tổng Tiền từ manager.trafficso1.com
+  defaultTrafficSo1Cookie: '%7B%22username%22%3A%22minh220809%22%2C%22email%22%3A%22minh220809%40gmail.com%22%2C%22fullname%22%3A%22minh220809%201%22%2C%22userId%22%3A%2248a0888d-f9d9-4acb-9f16-ef3fc3109ac7%22%2C%22userType%22%3A0%2C%22accessToken%22%3A%22Bearer%20eyJhbGciOiJSUzI1NiIsInR5cCIgOiAiSldUIiwia2lkIiA6ICJfODhCNXNCVElQQ3I1Ni1STEliYkdxVFU0RzRreXNoa1g0QXg4aVlqWWdnIn0.eyJleHAiOjE3OTU4NDYyMTgsImlhdCI6MTc5NTgzMTgxOCwianRpIjoiMjgxYjg3MjItYzAxOS00NzRjLWIzNGEtMDcyOWU2OTRjYTYyIiwiaXNzIjoiaHR0cDovLzE1NC4yMTIuMTYxLjYyOjgwODgvcmVhbG1zL3RyYWZmaWNzbzEiLCJhdWQiOiJhY2NvdW50Iiwic3ViIjoiNDhhMDg4OGQtZjlkOS00YWNiLTlmMTYtZWYzZmMzMTA5YWM3IiwidHlwIjoiQmVhcmVyIiwiYXpwIjoidHJhZmZpY3NvMSIsInNlc3Npb25fc3RhdGUiOiIzNzU4OTlhYS05YWIwLTQzZGUtODM4MS03YTY3OTY0NWJiZWYiLCJhY3IiOiIxIiwicmVhbG1fYWNjZXNzIjp7InJvbGVzIjpbImRlZmF1bHQtcm9sZXMtdHJhZmZpY3NvMSIsIm9mZmxpbmVfYWNjZXNzIiwidW1hX2F1dGhvcml6YXRpb24iXX0sInJlc291cmNlX2FjY2VzcyI6eyJhY2NvdW50Ijp7InJvbGVzIjpbIm1hbmFnZS1hY2NvdW50IiwibWFuYWdlLWFjY291bnQtbGlua3MiLCJ2aWV3LXByb2ZpbGUiXX19LCJzY29wZSI6Im9wZW5pZCBlbWFpbCBwcm9maWxlIiwic2lkIjoiMzc1ODk5YWEtOWFiMC00M2RlLTgzODEtN2E2Nzk2NDViYmVmIiwiZW1haWxfdmVyaWZpZWQiOnRydWUsIm5hbWUiOiJtaW5oMjIwODA5IDEiLCJwcmVmZXJyZWRfdXNlcm5hbWUiOiJtaW5oMjIwODA5IiwiZ2l2ZW5fbmFtZSI6Im1pbmgyMjA4MDkiLCJmYW1pbHlfbmFtZSI6IjEiLCJlbWFpbCI6Im1pbmgyMjA4MDlAZ21haWwuY29tIn0.p1tg5O4Nvnj9E4UakuU8aB28Fqv-vyjLxip3GmE8O9TQ57-aiYHnrslKCjvaoAKPnndzbSp-YL_UvfEbJNl-JUQnpXCYS8y3MwVbY4c3U28snld4DXXB8-FjjVhhiOZZrtLhEq-8aulCLMPgfHGR5HRZb-NDnOz6lZUFDvgSsD9yuR1u-nKXp42Tm0pJitALHjjwgn1XQfNUWANWPJqQLF5uMyuzahjDUVq6VHVVqmN_7RlIxtS1WFX-lrvaz186x4L5x5aNVIFmBIN864kl9zpC0M9moUW3LP1YANX-mWB2dU4QzUZkCMjWHtGfNTrs5Z19Qr-wbkHHEGhrz6Jx-Q%22%7D',
+
   // Chế độ tự động duyệt tiền bất chấp (false = phải qua bộ lọc Check View thật hoặc Admin duyệt)
   autoApproveTaskMoney: false,
 
@@ -217,10 +220,15 @@ function getSystemSettings() {
         autoVerifyThirdPartyView: APP_CONFIG.autoVerifyThirdPartyView,
         minViewDurationSeconds: APP_CONFIG.minViewDurationSeconds,
         maxPaidViewsPerDevicePerDay: APP_CONFIG.maxPaidViewsPerDevicePerDay,
+        trafficSo1AccessToken: APP_CONFIG.defaultTrafficSo1Cookie,
         minWithdraw: 10000
       };
       localStorage.setItem(DB_KEYS.SETTINGS, JSON.stringify(def));
       return def;
+    }
+    const parsed = JSON.parse(raw);
+    if (!parsed.trafficSo1AccessToken) {
+      parsed.trafficSo1AccessToken = APP_CONFIG.defaultTrafficSo1Cookie;
     }
     return {
       rewardPerKey: APP_CONFIG.defaultRewardPerKey,
@@ -228,8 +236,9 @@ function getSystemSettings() {
       autoVerifyThirdPartyView: APP_CONFIG.autoVerifyThirdPartyView,
       minViewDurationSeconds: APP_CONFIG.minViewDurationSeconds,
       maxPaidViewsPerDevicePerDay: APP_CONFIG.maxPaidViewsPerDevicePerDay,
+      trafficSo1AccessToken: APP_CONFIG.defaultTrafficSo1Cookie,
       minWithdraw: 10000,
-      ...JSON.parse(raw)
+      ...parsed
     };
   } catch (e) {
     return {
@@ -238,6 +247,7 @@ function getSystemSettings() {
       autoVerifyThirdPartyView: APP_CONFIG.autoVerifyThirdPartyView,
       minViewDurationSeconds: APP_CONFIG.minViewDurationSeconds,
       maxPaidViewsPerDevicePerDay: APP_CONFIG.maxPaidViewsPerDevicePerDay,
+      trafficSo1AccessToken: APP_CONFIG.defaultTrafficSo1Cookie,
       minWithdraw: 10000
     };
   }
@@ -459,6 +469,81 @@ function checkIpQuotaBeforeGetKey(clientIp, userId) {
     maxDailyViews,
     nextAttemptNumber: usedCount + 1
   };
+}
+
+// Tách tự động Bearer accessToken từ chuỗi Cookie userInfo (%7B%22username... hoặc JSON hoặc Bearer...)
+function extractTrafficSo1BearerToken(rawInput) {
+  if (!rawInput) return '';
+  let str = String(rawInput).trim();
+  try {
+    if (str.includes('%7B') || str.includes('%22')) {
+      str = decodeURIComponent(str);
+    }
+  } catch (e) {}
+  try {
+    if (str.startsWith('{')) {
+      const parsed = JSON.parse(str);
+      if (parsed && parsed.accessToken) {
+        return parsed.accessToken.trim();
+      }
+    }
+  } catch (e) {}
+  const match = str.match(/Bearer\s+[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+/i);
+  if (match) return match[0];
+  if (str.startsWith('eyJ')) return 'Bearer ' + str;
+  return str;
+}
+
+// GỌI TRỰC TIẾP API PRIVATE CỦA TRAFFICSO1 VỚI TOKEN TÀI KHOẢN CỦA BẠN (minh220809) ĐỂ LẤY SỐ VIEW ĐƯỢC TÍNH TIỀN & SỐ DƯ THẬT
+async function fetchTrafficSo1AccountStats(rawTokenOrCookie) {
+  const settings = getSystemSettings();
+  const bearer = extractTrafficSo1BearerToken(rawTokenOrCookie || settings.trafficSo1AccessToken || APP_CONFIG.defaultTrafficSo1Cookie);
+  if (!bearer) return { ok: false, error: 'Chưa cấu hình Cookie userInfo / AccessToken' };
+
+  const headers = { Authorization: bearer };
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const firstDay = `${yyyy}${mm}01`;
+  const lastDate = new Date(yyyy, now.getMonth() + 1, 0).getDate();
+  const lastDay = `${yyyy}${mm}${String(lastDate).padStart(2, '0')}`;
+  const todayIsoPrefix = `${yyyy}-${mm}-${String(now.getDate()).padStart(2, '0')}`;
+
+  try {
+    const [uRes, mRes, tRes, lRes] = await Promise.all([
+      fetch('https://manager.trafficso1.com/api/nguoi-dung/ay-thong-tin-nguoi-dung?t=' + Date.now(), { headers, cache: 'no-store' }),
+      fetch(`https://manager.trafficso1.com/api/nguoi-dung/lay-tong-tien?fromdate=${firstDay}&todate=${lastDay}&t=${Date.now()}`, { headers, cache: 'no-store' }),
+      fetch(`https://manager.trafficso1.com/api/nguoi-dung/lay-tong-tien-theo-thoi-gian?fromdate=${firstDay}&todate=${lastDay}&t=${Date.now()}`, { headers, cache: 'no-store' }),
+      fetch('https://manager.trafficso1.com/api/lien-ket/lay-link-rut-gon-cua-toi?hidden=1&order=1&page=1&size=20&t=' + Date.now(), { headers, cache: 'no-store' })
+    ]);
+
+    const uJson = uRes.ok ? await uRes.json() : null;
+    const mJson = mRes.ok ? await mRes.json() : null;
+    const tJson = tRes.ok ? await tRes.json() : null;
+    const lJson = lRes.ok ? await lRes.json() : null;
+
+    if (!uJson && !mJson && !tJson) {
+      return { ok: false, error: 'Token hết hạn hoặc không hợp lệ (Hãy copy lại Cookie userInfo mới)' };
+    }
+
+    const totalObj = (mJson && Array.isArray(mJson.total) && mJson.total[0]) ? mJson.total[0] : {};
+    const availObj = (mJson && Array.isArray(mJson.available) && mJson.available[0]) ? mJson.available[0] : {};
+    const timeSeries = (tJson && Array.isArray(tJson.data)) ? tJson.data : [];
+    const todayRow = timeSeries.find(row => row && row.day && row.day.startsWith(todayIsoPrefix)) || null;
+
+    return {
+      ok: true,
+      userInfo: (uJson && uJson.resultData) || {},
+      totalPaidViewsMonth: Number(totalObj.view || 0),
+      totalEarnUSDMonth: Number(totalObj.earn || 0),
+      availableUSD: Number(availObj.total || 0),
+      todayPaidViews: todayRow ? Number(todayRow.vi || todayRow.value || 0) : Number(totalObj.view || 0),
+      todayEarnUSD: todayRow ? Number(todayRow.income || 0) : Number(totalObj.earn || 0),
+      linksData: (lJson && lJson.data) || []
+    };
+  } catch (e) {
+    return { ok: false, error: e.message || 'Lỗi kết nối manager.trafficso1.com' };
+  }
 }
 
 // KIỂM TRA TRỰC TIẾP TRÊN SERVER TRAFFICSO1 XEM MÃ LINK RÚT GỌN (shortId) ĐÃ ĐƯỢC GIẢI MÃ XONG CHƯA:

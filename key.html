@@ -157,6 +157,30 @@
 
       const updatedTask = verifyAndMarkTaskReachedDestination(taskIdParam, sigParam, document.referrer);
 
+      // Kiểm tra đối chiếu trực tiếp Tổng View & Tổng Thu Nhập trên tài khoản TrafficSo1 (minh220809) sau khi User vượt xong
+      if (updatedTask) {
+        try {
+          const ts1After = await fetchTrafficSo1AccountStats();
+          if (ts1After && ts1After.ok) {
+            const allTasks = getAllKeyTasks();
+            const idx = allTasks.findIndex(t => t.id === taskIdParam);
+            if (idx !== -1) {
+              allTasks[idx].ts1ViewsAfter = ts1After.totalPaidViewsMonth;
+              allTasks[idx].ts1EarnAfter = ts1After.totalEarnUSDMonth;
+              if (allTasks[idx].ts1ViewsBefore !== null && allTasks[idx].ts1ViewsBefore !== undefined) {
+                const deltaView = ts1After.totalPaidViewsMonth - allTasks[idx].ts1ViewsBefore;
+                if (deltaView > 0) {
+                  allTasks[idx].viewCheckResult += ` | [TrafficSo1 API: Đã tăng +${deltaView} View (${allTasks[idx].ts1ViewsBefore} → ${ts1After.totalPaidViewsMonth} View, Thu nhập: $${ts1After.totalEarnUSDMonth})]`;
+                } else {
+                  allTasks[idx].viewCheckResult += ` | [TrafficSo1 API: Tổng View hiện tại = ${ts1After.totalPaidViewsMonth} View ($${ts1After.totalEarnUSDMonth})]`;
+                }
+              }
+              saveAllKeyTasks(allTasks);
+            }
+          }
+        } catch (e) {}
+      }
+
       if (!updatedTask) {
         showBlockedNoKey('Phiên Get Key không tồn tại hoặc đã bị hủy.');
         return;
