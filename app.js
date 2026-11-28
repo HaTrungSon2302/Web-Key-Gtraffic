@@ -174,6 +174,22 @@ function logoutUser() {
   localStorage.removeItem(DB_KEYS.CURRENT_USER);
 }
 
+// Xoá vĩnh viễn tài khoản của member khỏi hệ thống
+function adminDeleteUser(userId) {
+  const users = getAllUsers();
+  const target = users.find(u => u.id === userId);
+  if (!target) return { ok: false, message: 'Không tìm thấy tài khoản!' };
+
+  const remainingUsers = users.filter(u => u.id !== userId);
+  saveAllUsers(remainingUsers);
+
+  // Nếu tài khoản đang đăng nhập ở trình duyệt này bị xoá thì đăng xuất luôn
+  if (localStorage.getItem(DB_KEYS.CURRENT_USER) === userId) {
+    localStorage.removeItem(DB_KEYS.CURRENT_USER);
+  }
+  return { ok: true, username: target.username };
+}
+
 // ============================================================================
 // QUẢN LÝ NHIỆM VỤ LẤY KEY (KEY TASKS) & DUYỆT TIỀN
 // ============================================================================

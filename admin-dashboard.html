@@ -520,6 +520,7 @@
             <button type="button" class="btn-sm ok" data-u-approve="${u.id}">✔ Duyệt TK</button>
             <button type="button" class="btn-sm no" data-u-ban="${u.id}">🔒 Khoá TK</button>
             <button type="button" class="btn-sm money" data-u-addmoney="${u.id}">+ Cộng Tiền</button>
+            <button type="button" class="btn-sm no" data-u-delete="${u.id}" title="Xoá vĩnh viễn tài khoản này">🗑️ Xoá TK</button>
           </td>
         `;
 
@@ -553,6 +554,17 @@
           creditUserBalance(u.id, val);
           renderAdminAll();
           showToast(`Đã điều chỉnh ${val > 0 ? '+' : ''}${formatVND(val)} cho "${u.username}"!`);
+        });
+
+        tr.querySelector('[data-u-delete]').addEventListener('click', () => {
+          if (!confirm(`Bạn có chắc chắn muốn XOÁ VĨNH VIỄN tài khoản "${u.username}" khỏi hệ thống không?`)) {
+            return;
+          }
+          const res = adminDeleteUser(u.id);
+          if (res.ok) {
+            renderAdminAll();
+            showToast(`Đã xoá tài khoản "${res.username}" khỏi hệ thống!`, 'error');
+          }
         });
 
         tbodyUsers.appendChild(tr);
