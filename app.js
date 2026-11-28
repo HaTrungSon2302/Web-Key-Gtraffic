@@ -397,7 +397,8 @@ function getCurrentUser() {
   }
 }
 
-function registerUser(username, password) {
+// Admin trực tiếp tạo tài khoản mới cho Member (Tài khoản do Admin tạo sẽ được DUYỆT LUÔN 'approved', không cần duyệt lại!)
+async function adminCreateApprovedUser(username, password, initialBalance = 0) {
   const cleanUser = String(username || '').trim().toLowerCase();
   const cleanPass = String(password || '').trim();
   if (!cleanUser || cleanUser.length < 3) {
@@ -406,29 +407,32 @@ function registerUser(username, password) {
   if (!cleanPass || cleanPass.length < 3) {
     return { ok: false, message: 'Mật khẩu phải từ 3 ký tự trở lên!' };
   }
-  // Nếu tài khoản từng bị xoá trước đây và nay đăng ký lại thì gỡ khỏi danh sách deletedUserIds
+
+  // Nếu tên tài khoản này từng bị xoá trước đây thì gỡ khỏi danh sách deletedUserIds
   const delIds = getDeletedUserIds().filter(id => id !== cleanUser);
   saveDeletedUserIds(delIds);
 
   const users = getAllUsers();
   if (users.some(u => u.username.toLowerCase() === cleanUser)) {
-    return { ok: false, message: 'Tên tài khoản này đã tồn tại!' };
+    return { ok: false, message: `Tài khoản "${cleanUser}" đã tồn tại trong hệ thống!` };
   }
+
+  const initBal = Math.max(0, Number(initialBalance) || 0);
   const newUser = {
     id: 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
     username: cleanUser,
     password: cleanPass,
-    status: 'pending', // Bắt buộc phải chờ Admin duyệt mới được Get Key
-    balance: 0,
-    totalEarned: 0,
+    status: 'approved', // ĐƯỢC DUYỆT LUÔN NGAY KHI ADMIN TẠO!
+    balance: initBal,
+    totalEarned: initBal,
     createdAt: Date.now(),
     updatedAt: Date.now()
   };
+
   users.unshift(newUser);
-  saveAllUsers(users);
-  localStorage.setItem(DB_KEYS.CURRENT_USER, newUser.id);
-  localStorage.setItem(DB_KEYS.CURRENT_USERNAME, newUser.username);
-  return { ok: true, user: newUser, message: 'Đăng ký thành công! Vui lòng chờ Admin duyệt tài khoản.' };
+  localStorage.setItem(DB_KEYS.USERS, JSON.stringify(users));
+  await pushRemoteDatabase();
+  return { ok: true, user: newUser, message: `Đã tạo và kích hoạt ngay tài khoản "${cleanUser}"!` };
 }
 
 function loginUser(username, password) {

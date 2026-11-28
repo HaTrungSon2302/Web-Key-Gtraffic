@@ -48,27 +48,17 @@
               </div>
             </div>
 
-            <!-- MÀN HÌNH 1: ĐĂNG NHẬP / ĐĂNG KÝ TÀI KHOẢN (Khi chưa đăng nhập) -->
+            <!-- MÀN HÌNH 1: CHỈ ĐĂNG NHẬP TÀI KHOẢN DO ADMIN CẤP (Đã xoá chức năng tự đăng ký) -->
             <div id="authPanelView">
               <h2 id="authTitle">Đăng Nhập Tài Khoản</h2>
-              <p class="key-subtitle" id="authSubtitle">Bạn Cần Đăng Ký &amp; Được Admin Duyệt Tài Khoản Mới Có Thể Get Key.</p>
-
-              <!-- Nút chuyển tab Đăng nhập / Đăng ký -->
-              <div class="auth-tabs-bar">
-                <button type="button" id="tabBtnLogin" class="auth-tab-btn is-active">
-                  Đăng Nhập
-                </button>
-                <button type="button" id="tabBtnRegister" class="auth-tab-btn">
-                  Đăng Ký Mới
-                </button>
-              </div>
+              <p class="key-subtitle" id="authSubtitle">Vui Lòng Sử Dụng Tài Khoản Do Admin Cấp Để Đăng Nhập &amp; Get Key.</p>
 
               <form id="authForm">
                 <div class="form-group">
                   <label class="get-label" for="authUsername">Tên Tài Khoản:</label>
                   <div class="get-field">
                     <span class="field-icon">👤</span>
-                    <input type="text" id="authUsername" placeholder="Nhập tên tài khoản..." required autocomplete="username">
+                    <input type="text" id="authUsername" placeholder="Nhập tài khoản được Admin cấp..." required autocomplete="username">
                   </div>
                 </div>
 
@@ -303,33 +293,16 @@
       }
     }
 
-    // Chuyển tab Đăng nhập / Đăng ký
-    const tabBtnLogin = document.getElementById('tabBtnLogin');
-    const tabBtnRegister = document.getElementById('tabBtnRegister');
-    function setAuthMode(mode) {
-      authMode = mode;
-      if (mode === 'login') {
-        tabBtnLogin.classList.add('is-active');
-        tabBtnRegister.classList.remove('is-active');
-        document.getElementById('authTitle').textContent = 'Đăng Nhập Tài Khoản';
-        document.getElementById('btnSubmitAuthText').textContent = 'Đăng Nhập Ngay';
-      } else {
-        tabBtnRegister.classList.add('is-active');
-        tabBtnLogin.classList.remove('is-active');
-        document.getElementById('authTitle').textContent = 'Đăng Ký Tài Khoản Mới';
-        document.getElementById('btnSubmitAuthText').textContent = 'Đăng Ký Tài Khoản (Chờ Admin Duyệt)';
-      }
-    }
-    tabBtnLogin.addEventListener('click', () => setAuthMode('login'));
-    tabBtnRegister.addEventListener('click', () => setAuthMode('register'));
-
     document.getElementById('authForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const u = document.getElementById('authUsername').value;
       const p = document.getElementById('authPassword').value;
-      // Đồng bộ dữ liệu mới nhất từ Cloud Database trước khi đăng nhập / đăng ký
+      const btnText = document.getElementById('btnSubmitAuthText');
+      btnText.textContent = 'Đang kiểm tra tài khoản...';
+      // Đồng bộ dữ liệu mới nhất từ Cloud Database trước khi đăng nhập
       await pullRemoteDatabase(true);
-      const res = authMode === 'login' ? loginUser(u, p) : registerUser(u, p);
+      btnText.textContent = 'Đăng Nhập Ngay';
+      const res = loginUser(u, p);
       if (!res.ok) {
         showToast(res.message, 'error');
         return;

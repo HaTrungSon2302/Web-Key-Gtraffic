@@ -267,7 +267,7 @@
               🔑 Lịch Sử User Lấy Key Hack Gì &amp; Duyệt Tiền
             </button>
             <button type="button" class="admin-tab-btn" data-adm-tab="users">
-              👥 Duyệt Tài Khoản User &amp; Cộng Tiền
+              👥 Tạo Tài Khoản Member &amp; Cộng Tiền
             </button>
             <button type="button" class="admin-tab-btn" data-adm-tab="withdrawals">
               💸 Duyệt Lệnh Rút Tiền Ẩn
@@ -302,11 +302,34 @@
             </div>
           </div>
 
-          <!-- TAB 2: DUYỆT TÀI KHOẢN USER & CỘNG/TRỪ TIỀN -->
+          <!-- TAB 2: TẠO TÀI KHOẢN MỚI CHO USER (TỰ ĐỘNG DUYỆT LUÔN) & QUẢN LÝ SỐ DƯ -->
           <div class="admin-panel-box" id="admTabUsers" hidden>
+            <!-- Form Tạo Tài Khoản Cấp Cho User (Được Duyệt Luôn Không Cần Duyệt Lại) -->
+            <div style="padding:16px 18px;border-radius:16px;background:rgba(6,13,26,0.85);border:1px solid rgba(84,228,255,0.4);margin-bottom:20px;">
+              <h3 style="font-size:1rem;font-weight:800;color:#54e4ff;margin-bottom:10px;">
+                ➕ Tạo &amp; Cấp Tài Khoản Mới Cho Member (Tự Động Kích Hoạt Duyệt Luôn)
+              </h3>
+              <form id="adminCreateUserForm" style="display:grid;grid-template-columns:1.2fr 1.2fr 0.8fr auto;gap:10px;align-items:end;">
+                <div>
+                  <label style="display:block;font-size:0.78rem;color:#dbe5f6;margin-bottom:4px;font-weight:600;">Tên Tài Khoản Mới *</label>
+                  <input type="text" id="newMemUsername" class="form-input" placeholder="VD: member01" required minlength="3">
+                </div>
+                <div>
+                  <label style="display:block;font-size:0.78rem;color:#dbe5f6;margin-bottom:4px;font-weight:600;">Mật Khẩu Cấp Cho Member *</label>
+                  <input type="text" id="newMemPassword" class="form-input" placeholder="VD: 123456" required minlength="3">
+                </div>
+                <div>
+                  <label style="display:block;font-size:0.78rem;color:#dbe5f6;margin-bottom:4px;font-weight:600;">Số Dư Ban Đầu (VNĐ)</label>
+                  <input type="number" id="newMemBalance" class="form-input" value="0" min="0" step="500">
+                </div>
+                <button type="submit" class="primary" id="btnAdminCreateMem" style="margin-top:0;min-height:42px;padding:10px 18px;white-space:nowrap;">
+                  ➕ Tạo Tài Khoản Ngay
+                </button>
+              </form>
+            </div>
+
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
-              <h3 style="font-size:1.1rem;font-weight:800;color:#fff;">Quản Lý Tài Khoản User (Phải Được Duyệt Mới Get Được Key)</h3>
-              <button type="button" class="btn-sm ok" id="btnApproveAllPendingUsers">✔ Duyệt Tất Cả Tài Khoản Đang Chờ</button>
+              <h3 style="font-size:1.1rem;font-weight:800;color:#fff;">Danh Sách Tài Khoản Member Đã Cấp</h3>
             </div>
             <div class="table-wrap">
               <table class="admin-table">
@@ -314,11 +337,11 @@
                   <tr>
                     <th>Tài Khoản</th>
                     <th>Mật Khẩu</th>
-                    <th>Ngày Đăng Ký</th>
-                    <th>Trạng Thái Duyệt</th>
+                    <th>Ngày Tạo</th>
+                    <th>Trạng Thái</th>
                     <th>Số Dư Ví</th>
                     <th>Tổng Đã Kiếm</th>
-                    <th>Duyệt Tài Khoản / Cộng Tiền</th>
+                    <th>Quản Lý Tài Khoản / Cộng Tiền</th>
                   </tr>
                 </thead>
                 <tbody id="tbodyAdminUsers"></tbody>
@@ -788,18 +811,31 @@
       showToast(`Đã duyệt cộng tiền cho ${count} lượt Get Key!`);
     });
 
-    document.getElementById('btnApproveAllPendingUsers').addEventListener('click', () => {
-      const users = getAllUsers();
-      let count = 0;
-      users.forEach(u => {
-        if (u.status === 'pending') {
-          u.status = 'approved';
-          count++;
-        }
-      });
-      saveAllUsers(users);
-      renderAdminAll();
-      showToast(`Đã duyệt kích hoạt ${count} tài khoản User!`);
+    // Xử lý Admin bấm Tạo Tài Khoản Mới cho Member (Được duyệt luôn 'approved')
+    document.getElementById('adminCreateUserForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const uInput = document.getElementById('newMemUsername');
+      const pInput = document.getElementById('newMemPassword');
+      const bInput = document.getElementById('newMemBalance');
+      const btn = document.getElementById('btnAdminCreateMem');
+
+      btn.disabled = true;
+      btn.textContent = '⏳ Đang tạo...';
+      await pullRemoteDatabase(true);
+      const res = await adminCreateApprovedUser(uInput.value, pInput.value, bInput.value);
+      btn.disabled = false;
+      btn.textContent = '➕ Tạo Tài Khoản Ngay';
+
+      if (!res.ok) {
+        showToast(res.message, 'error');
+        return;
+      }
+
+      uInput.value = '';
+      pInput.value = '';
+      bInput.value = '0';
+      renderAdminAll(true);
+      showToast(res.message, 'success');
     });
 
     document.getElementById('admSettingsForm').addEventListener('submit', (e) => {
