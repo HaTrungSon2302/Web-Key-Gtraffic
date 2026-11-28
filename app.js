@@ -267,11 +267,11 @@ async function pushRemoteDatabase() {
     updatedAt: Date.now()
   };
 
-  // 1. Lưu lên Cloud Database textdb.dev (text/plain không cần preflight OPTIONS nên cực nhanh và không bao giờ lỗi CORS)
+  // 1. Lưu lên Cloud Database textdb.dev (BẮT BUỘC dùng đúng 'text/plain' không kèm ';charset=utf-8' để textdb.dev nhận 200 OK 100%)
   try {
     await fetch(CLOUD_DB_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      headers: { 'Content-Type': 'text/plain' },
       body: JSON.stringify(dataPayload)
     });
   } catch (e) {}
