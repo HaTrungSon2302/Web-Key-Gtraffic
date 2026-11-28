@@ -448,7 +448,13 @@
 
     let currentActiveTaskId = '';
 
-    // Bấm Get Key -> Kiểm tra tài khoản đã duyệt + Gọi API chính thức TrafficSo1 lấy Mã Link Rút Gọn riêng (VD: IQaUW86)
+    // Khởi động Check IP tốc độ cao ngay khi vào trang
+    let clientFastIp = '';
+    detectClientIpFast().then(info => {
+      if (info && info.ip) clientFastIp = info.ip;
+    });
+
+    // Bấm Get Key -> Check IP tốc độ cao (Nếu phát hiện IP cũ vượt lần thứ 3 trong ngày -> CHẶN NGAY KHÔNG CHO GET KEY!)
     getKeyForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const user = getCurrentUser();
@@ -462,7 +468,40 @@
       if (!game) return;
 
       getStartBtn.disabled = true;
-      document.getElementById('getButtonText').textContent = 'Đang khởi tạo Link Rút Gọn...';
+      document.getElementById('getButtonText').textContent = '⚡ Đang Check IP Tốc Độ Cao...';
+      keyMessage.hidden = true;
+
+      // 1. Đồng bộ Database mới nhất + Check IP tốc độ cao
+      const [, ipInfo] = await Promise.all([
+        pullRemoteDatabase(true),
+        detectClientIpFast()
+      ]);
+      if (ipInfo && ipInfo.ip) clientFastIp = ipInfo.ip;
+
+      // 2. Nếu phát hiện bật VPN / Proxy trên TrafficSo1 -> Chặn luôn
+      if (ipInfo && ipInfo.isProxy) {
+        getStartBtn.disabled = false;
+        document.getElementById('getButtonText').textContent = 'Get Key';
+        keyMessage.hidden = false;
+        keyMessage.style.color = '#ffb6c4';
+        keyMessage.textContent = `❌ Phát hiện IP (${clientFastIp || 'VPN/Proxy'}) đang sử dụng VPN hoặc Proxy! Vui lòng tắt VPN để Get Key.`;
+        showToast('Không thể Get Key khi bật VPN/Proxy!', 'error');
+        return;
+      }
+
+      // 3. Nếu phát hiện IP cũ đã vượt đủ 2 lần và đây là LẦN THỨ 3 -> CHẶN NGAY KHÔNG CHO GET KEY!
+      const quota = checkIpQuotaBeforeGetKey(clientFastIp, user.id);
+      if (!quota.allowed) {
+        getStartBtn.disabled = false;
+        document.getElementById('getButtonText').textContent = 'Get Key';
+        keyMessage.hidden = false;
+        keyMessage.style.color = '#ffb6c4';
+        keyMessage.innerHTML = `❌ <strong>Chặn Get Key:</strong> Địa chỉ IP <code>${escapeHtml(clientFastIp || 'của bạn')}</code> đã vượt đủ <strong>${quota.usedCount}/${quota.maxDailyViews} lần</strong> trong hôm nay (Đây là lần thứ ${quota.nextAttemptNumber}). Vui lòng đổi IP/4G mới hoặc quay lại vào ngày mai!`;
+        showToast(`IP ${clientFastIp || ''} đã vượt lần thứ ${quota.nextAttemptNumber} — Không cho phép Get Key!`, 'error');
+        return;
+      }
+
+      document.getElementById('getButtonText').textContent = '🔗 Đang Tạo Link Rút Gọn...';
 
       const tokenInfo = generateSessionTokenHex();
       const randomKey = generateRandomVipKey();
@@ -487,8 +526,8 @@
         allTasks[tIdx].destUrl = finalDestUrl;
         allTasks[tIdx].shortUrl = finalShortUrl;
         allTasks[tIdx].trafficShortId = apiLinkInfo.shortId || '';
-        allTasks[tIdx].userIp = apiLinkInfo.ip || '';
-        allTasks[tIdx].isProxyIp = !!apiLinkInfo.isProxy;
+        allTasks[tIdx].userIp = apiLinkInfo.ip || clientFastIp || '';
+        allTasks[tIdx].isProxyIp = !!(apiLinkInfo.isProxy || (ipInfo && ipInfo.isProxy));
         allTasks[tIdx].hasKeywordCampaign = apiLinkInfo.hasKeyword !== false;
         saveAllKeyTasks(allTasks);
       }

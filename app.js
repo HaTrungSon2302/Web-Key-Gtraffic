@@ -385,7 +385,118 @@ function saveAllKeyTasks(tasks) {
   pushRemoteDatabase();
 }
 
-// Tạo mã vân tay thiết bị (Device Fingerprint) để kiểm tra giới hạn View/IP/Ngày của bên thứ 3
+// ============================================================================
+// CHECK IP TỐC ĐỘ CAO (< 300ms) & CHẶN IP CŨ VƯỢT LẦN THỨ 3 TRONG NGÀY
+// ============================================================================
+let __cachedClientIpInfo = null;
+
+async function detectClientIpFast() {
+  if (__cachedClientIpInfo && __cachedClientIpInfo.ip) {
+    return __cachedClientIpInfo;
+  }
+  // Chạy đua (Promise.any) giữa các cổng Check IP tốc độ cao nhất + cổng IP của chính TrafficSo1
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 2500);
+
+  const fetchTrafficSo1Ip = async () => {
+    const r = await fetch('https://client.trafficso1.com/api/url/lay-thong-tin-nhiem-vu?id=IQaUW86&deviceType=1', { signal: controller.signal });
+    if (!r.ok) throw new Error('ts1 fail');
+    const j = await r.json();
+    if (!j || !j.ip) throw new Error('no ip');
+    return { ip: j.ip, isProxy: !!j.is_proxy, hasKeyword: !!(j.data_keyword && (j.data_keyword.keyword_text || j.data_keyword.img)), source: 'trafficso1' };
+  };
+
+  const fetchCloudflareTrace = async () => {
+    const r = await fetch('https://1.1.1.1/cdn-cgi/trace', { signal: controller.signal });
+    if (!r.ok) throw new Error('cf fail');
+    const txt = await r.text();
+    const m = txt.match(/ip=([^\r\n]+)/);
+    if (!m) throw new Error('no ip');
+    return { ip: m[1].trim(), isProxy: false, hasKeyword: true, source: 'cloudflare' };
+  };
+
+  const fetchIpify = async () => {
+    const r = await fetch('https://api.ipify.org?format=json', { signal: controller.signal });
+    if (!r.ok) throw new Error('ipify fail');
+    const j = await r.json();
+    if (!j || !j.ip) throw new Error('no ip');
+    return { ip: j.ip, isProxy: false, hasKeyword: true, source: 'ipify' };
+  };
+
+  try {
+    // Ưu tiên lấy kết quả từ TrafficSo1 trước vì có cả cờ is_proxy (VPN) và data_keyword
+    const res = await Promise.any([fetchTrafficSo1Ip(), fetchCloudflareTrace(), fetchIpify()]);
+    clearTimeout(timeoutId);
+    __cachedClientIpInfo = res;
+    return res;
+  } catch (e) {
+    clearTimeout(timeoutId);
+    return { ip: '', isProxy: false, hasKeyword: true, source: 'fallback' };
+  }
+}
+
+// Kiểm tra xem IP hiện tại (hoặc Thiết bị hiện tại) đã vượt đủ số lần tối đa (mặc định 2 lần) trong 24h chưa
+// Nếu đã vượt 2 lần -> Đến lần thứ 3 CHẶN NGAY KHÔNG CHO GET KEY!
+function checkIpQuotaBeforeGetKey(clientIp, userId) {
+  const settings = getSystemSettings();
+  const maxDailyViews = Number(settings.maxPaidViewsPerDevicePerDay) || 2;
+  const tasks = getAllKeyTasks();
+  const currentFp = getDeviceFingerprint();
+  const oneDayAgo = Date.now() - 24 * 3600 * 1000;
+
+  // Đếm các lượt đã vượt thành công (linkVisited === true hoặc moneyStatus === 'approved') của cùng IP hoặc cùng Thiết bị trong 24h qua
+  const usedCount = tasks.filter(t => {
+    if (t.createdAt < oneDayAgo) return false;
+    if (!t.linkVisited && t.moneyStatus !== 'approved') return false;
+    const sameIp = clientIp && t.userIp && t.userIp === clientIp;
+    const sameDevice = t.deviceFp && t.deviceFp === currentFp;
+    return sameIp || sameDevice;
+  }).length;
+
+  return {
+    allowed: usedCount < maxDailyViews,
+    usedCount,
+    maxDailyViews,
+    nextAttemptNumber: usedCount + 1
+  };
+}
+
+// KIỂM TRA TRỰC TIẾP TRÊN SERVER TRAFFICSO1 XEM MÃ LINK RÚT GỌN (shortId) ĐÃ ĐƯỢC GIẢI MÃ XONG CHƯA:
+// Theo mã nguồn DcttLwg7.js của TrafficSo1:
+// - Khi link CHƯA làm xong nhiệm vụ: API lay-thong-tin-nhiem-vu trả về F.data_keyword (từ khoá Google) và KHÔNG trả về F.data_link.url
+// - Khi link ĐÃ làm xong nhiệm vụ (TrafficSo1 đã cộng tiền): F.data_keyword trở thành null hoặc F.data_link.url xuất hiện (hoặc F.expiry_type === 2)
+async function verifyLinkCompletedOnTrafficSo1Server(shortId) {
+  if (!shortId) return { verified: false, detail: 'Không có mã Short ID' };
+  try {
+    const res = await fetch(`https://client.trafficso1.com/api/url/lay-thong-tin-nhiem-vu?id=${encodeURIComponent(shortId)}&deviceType=1&t=${Date.now()}`, {
+      cache: 'no-store'
+    });
+    if (!res.ok) return { verified: false, detail: 'Không kết nối được API TrafficSo1' };
+    const F = await res.json();
+    const unlockedUrl = !!(F && F.data_link && F.data_link.url);
+    const noMoreKeyword = !!(F && !F.data_keyword);
+    const isExpiredCompleted = !!(F && F.expiry_type == 2);
+
+    if (unlockedUrl || noMoreKeyword || isExpiredCompleted) {
+      return {
+        verified: true,
+        ip: F.ip || '',
+        isProxy: !!F.is_proxy,
+        detail: 'Server TrafficSo1 xác nhận mã link #' + shortId + ' đã hoàn thành nhiệm vụ 100%!'
+      };
+    }
+    return {
+      verified: false,
+      ip: (F && F.ip) || '',
+      isProxy: !!(F && F.is_proxy),
+       stillHasKeyword: !!(F && F.data_keyword),
+      detail: 'Server TrafficSo1 báo mã link #' + shortId + ' vẫn chưa nhập xong mã nhiệm vụ!'
+    };
+  } catch (e) {
+    return { verified: null, detail: 'Không thể truy vấn trực tiếp client.trafficso1.com' };
+  }
+}
+
 function getDeviceFingerprint() {
   let fp = localStorage.getItem('gk_device_fp_v1');
   if (!fp) {

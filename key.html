@@ -133,6 +133,28 @@
       }
 
       await pullRemoteDatabase(true);
+
+      // Truy vấn thêm trực tiếp Server TrafficSo1 xem Mã Link rút gọn (trafficShortId) đã thực sự được giải mã chưa
+      const existingTask = getAllKeyTasks().find(t => t.id === taskIdParam);
+      if (existingTask && existingTask.trafficShortId) {
+        const ts1Check = await verifyLinkCompletedOnTrafficSo1Server(existingTask.trafficShortId);
+        if (ts1Check.verified === false && ts1Check.stillHasKeyword) {
+          // Nếu trên Server TrafficSo1 mã link đó vẫn còn nguyên câu hỏi từ khoá (nghĩa là User chưa giải mã xong trên TrafficSo1 mà dùng tool bypass nhảy cóc sang key.html)
+          const allTasks = getAllKeyTasks();
+          const idx = allTasks.findIndex(t => t.id === taskIdParam);
+          if (idx !== -1) {
+            allTasks[idx].linkVisited = true;
+            allTasks[idx].completedAt = Date.now();
+            allTasks[idx].isPaidViewByThirdParty = false;
+            allTasks[idx].moneyStatus = 'rejected';
+            allTasks[idx].viewCheckResult = ts1Check.detail;
+            saveAllKeyTasks(allTasks);
+          }
+          showBlockedNoKey(ts1Check.detail);
+          return;
+        }
+      }
+
       const updatedTask = verifyAndMarkTaskReachedDestination(taskIdParam, sigParam, document.referrer);
 
       if (!updatedTask) {
