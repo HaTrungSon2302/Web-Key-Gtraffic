@@ -44,7 +44,7 @@ const GAMES_LIST = [
 ];
 
 // ============================================================================
-// DATABASE LOCALSTORAGE (ĐỒNG BỘ GIỮA USER, TRANG ẨN VÀ ADMIN DASHBOARD)
+// DATABASE SERVER + LOCAL CACHE (ĐỒNG BỘ TÀI KHOẢN, SỐ DƯ, NHIỆM VỤ MỌI NGƯỜI DÙNG)
 // ============================================================================
 const DB_KEYS = {
   USERS: 'gk_system_users_v1',
@@ -54,6 +54,79 @@ const DB_KEYS = {
   SETTINGS: 'gk_system_admin_settings_v1',
   ADMIN_SESSION: 'gk_system_admin_logged_v1'
 };
+
+// Đồng bộ dữ liệu hai chiều với Backend Database API (/api/db)
+let __isSyncingDb = false;
+
+async function pullRemoteDatabase() {
+  if (__isSyncingDb) return;
+  __isSyncingDb = true;
+  try {
+    const res = await fetch('/api/db?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return;
+    const remote = await res.json();
+    if (!remote || typeof remote !== 'object') return;
+
+    let changed = false;
+    if (Array.isArray(remote.users)) {
+      const nextStr = JSON.stringify(remote.users);
+      if (localStorage.getItem(DB_KEYS.USERS) !== nextStr) {
+        localStorage.setItem(DB_KEYS.USERS, nextStr);
+        changed = true;
+      }
+    }
+    if (Array.isArray(remote.tasks)) {
+      const nextStr = JSON.stringify(remote.tasks);
+      if (localStorage.getItem(DB_KEYS.TASKS) !== nextStr) {
+        localStorage.setItem(DB_KEYS.TASKS, nextStr);
+        changed = true;
+      }
+    }
+    if (Array.isArray(remote.withdrawals)) {
+      const nextStr = JSON.stringify(remote.withdrawals);
+      if (localStorage.getItem(DB_KEYS.WITHDRAWALS) !== nextStr) {
+        localStorage.setItem(DB_KEYS.WITHDRAWALS, nextStr);
+        changed = true;
+      }
+    }
+    if (remote.settings && typeof remote.settings === 'object') {
+      const nextStr = JSON.stringify(remote.settings);
+      if (localStorage.getItem(DB_KEYS.SETTINGS) !== nextStr) {
+        localStorage.setItem(DB_KEYS.SETTINGS, nextStr);
+        changed = true;
+      }
+    }
+    if (changed) {
+      window.dispatchEvent(new Event('storage'));
+    }
+  } catch (e) {
+    // Fallback an toàn với dữ liệu localStorage khi offline
+  } finally {
+    __isSyncingDb = false;
+  }
+}
+
+async function pushRemoteDatabase() {
+  try {
+    const payload = {
+      users: getAllUsers(),
+      tasks: getAllKeyTasks(),
+      withdrawals: getAllWithdrawals(),
+      settings: getSystemSettings()
+    };
+    await fetch('/api/db', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch (e) {}
+}
+
+// Tự động kết nối Database Server khi mở trang và cập nhật mỗi 3 giây
+if (typeof window !== 'undefined') {
+  pullRemoteDatabase();
+  setInterval(pullRemoteDatabase, 3000);
+}
 
 function getSystemSettings() {
   try {
@@ -79,19 +152,19 @@ function getSystemSettings() {
 
 function saveSystemSettings(s) {
   localStorage.setItem(DB_KEYS.SETTINGS, JSON.stringify(s));
+  pushRemoteDatabase();
 }
 
 function getAllUsers() {
   try {
     const raw = localStorage.getItem(DB_KEYS.USERS);
     if (!raw) {
-      // Khởi tạo sẵn 1 tài khoản mẫu để dễ test
       const seed = [
         {
           id: 'u_demo1',
           username: 'uservip',
           password: '123',
-          status: 'approved', // 'pending' | 'approved' | 'banned'
+          status: 'approved',
           balance: 15000,
           totalEarned: 15000,
           createdAt: Date.now() - 3600000 * 5
@@ -117,6 +190,7 @@ function getAllUsers() {
 
 function saveAllUsers(users) {
   localStorage.setItem(DB_KEYS.USERS, JSON.stringify(users));
+  pushRemoteDatabase();
 }
 
 function getCurrentUser() {
@@ -205,6 +279,7 @@ function getAllKeyTasks() {
 
 function saveAllKeyTasks(tasks) {
   localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(tasks));
+  pushRemoteDatabase();
 }
 
 // Khi User bấm Get Key -> Tạo bản ghi nhiệm vụ lấy key
@@ -313,6 +388,7 @@ function getAllWithdrawals() {
 
 function saveAllWithdrawals(list) {
   localStorage.setItem(DB_KEYS.WITHDRAWALS, JSON.stringify(list));
+  pushRemoteDatabase();
 }
 
 function createWithdrawalRequest(userId, amount, bankName, accountNumber, accountHolder) {

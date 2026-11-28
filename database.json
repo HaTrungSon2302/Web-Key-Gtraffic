@@ -1,0 +1,30 @@
+{
+  "users": [
+    {
+      "id": "u_demo1",
+      "username": "uservip",
+      "password": "123",
+      "status": "approved",
+      "balance": 15000,
+      "totalEarned": 15000,
+      "createdAt": 1795800000000
+    },
+    {
+      "id": "u_demo2",
+      "username": "newmember",
+      "password": "123",
+      "status": "pending",
+      "balance": 0,
+      "totalEarned": 0,
+      "createdAt": 1795803600000
+    }
+  ],
+  "tasks": [],
+  "withdrawals": [],
+  "settings": {
+    "rewardPerKey": 250,
+    "autoApproveTaskMoney": false,
+    "minWithdraw": 10000
+  },
+  "updatedAt": 1795806000000
+}

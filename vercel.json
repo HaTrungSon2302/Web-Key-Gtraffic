@@ -2,6 +2,7 @@
   "cleanUrls": false,
   "trailingSlash": false,
   "rewrites": [
+    { "source": "/api/db", "destination": "/api/db.js" },
     { "source": "/get-key", "destination": "/index.html" },
     { "source": "/key", "destination": "/key.html" },
     { "source": "/admin", "destination": "/admin-dashboard.html" },
