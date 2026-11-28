@@ -174,7 +174,13 @@
     <section id="tab-getkey" class="tizi-getkey-page">
       <div class="admin-container">
         <header class="page-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-          <h1 style="margin:0;">Admin <span>Dashboard</span></h1>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <h1 style="margin:0;">Admin <span>Dashboard</span></h1>
+            <span id="liveSyncBadge" style="display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid rgba(142,231,199,0.45);color:#8ee7c7;font-size:0.75rem;font-weight:700;">
+              <span style="width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 8px #10b981;display:inline-block;"></span>
+              <span id="liveSyncText">Tự động làm mới: 1s/lần</span>
+            </span>
+          </div>
           <div style="display:flex;gap:8px;align-items:center;">
             <a href="index.html" class="action" style="min-height:38px;padding:6px 14px;font-size:0.82rem;">🌐 Mở Trang Get Key</a>
             <button type="button" id="btnAdminLogout" class="action" hidden style="min-height:38px;padding:6px 14px;font-size:0.82rem;border-color:rgba(255,182,196,0.5);color:#ffb6c4;">Đăng Xuất Admin</button>
@@ -462,11 +468,19 @@
       navigator.clipboard.writeText(fullHistoryUrl).then(() => showToast('Đã Copy Link Lịch Sử Nhiệm Vụ Ẩn!'));
     });
 
-    function renderAdminAll() {
+    let __lastAdminSnapshot = '';
+    function renderAdminAll(forceRender = false) {
       const users = getAllUsers();
       const tasks = getAllKeyTasks();
       const withdrawals = getAllWithdrawals();
       const settings = getSystemSettings();
+
+      // So sánh chữ ký dữ liệu (Smart Diff): Chỉ vẽ lại DOM bảng khi dữ liệu thực sự có thay đổi, giúp làm mới 1 giây/lần siêu mượt và không bao giờ làm hụt nút khi Admin đang bấm chuột
+      const currentSnapshot = JSON.stringify({ users, tasks, withdrawals, settings });
+      if (!forceRender && currentSnapshot === __lastAdminSnapshot) {
+        return;
+      }
+      __lastAdminSnapshot = currentSnapshot;
 
       // Thống kê
       const pendingUsers = users.filter(u => u.status === 'pending').length;
@@ -662,14 +676,18 @@
         });
       }
 
-      // 4. Settings
-      document.getElementById('setRewardPerKey').value = settings.rewardPerKey;
-      document.getElementById('setMinWithdraw').value = settings.minWithdraw || 10000;
-      document.getElementById('setAutoVerifyView').checked = settings.autoVerifyThirdPartyView !== false;
-      document.getElementById('setMinViewSec').value = settings.minViewDurationSeconds || 35;
-      document.getElementById('setMaxDailyViews').value = settings.maxPaidViewsPerDevicePerDay || 2;
-      document.getElementById('setTrafficSo1Cookie').value = settings.trafficSo1AccessToken || '';
-      document.getElementById('setAutoApproveMoney').checked = !!settings.autoApproveTaskMoney;
+      // 4. Settings (Chỉ điền giá trị vào ô input khi Admin KHÔNG đang gõ dở trong tab Settings để không bị mất chữ đang gõ khi tự động làm mới 5s/lần)
+      const activeEl = document.activeElement;
+      const isEditingSettings = activeEl && document.getElementById('admTabSettings').contains(activeEl);
+      if (!isEditingSettings) {
+        document.getElementById('setRewardPerKey').value = settings.rewardPerKey;
+        document.getElementById('setMinWithdraw').value = settings.minWithdraw || 10000;
+        document.getElementById('setAutoVerifyView').checked = settings.autoVerifyThirdPartyView !== false;
+        document.getElementById('setMinViewSec').value = settings.minViewDurationSeconds || 35;
+        document.getElementById('setMaxDailyViews').value = settings.maxPaidViewsPerDevicePerDay || 2;
+        document.getElementById('setTrafficSo1Cookie').value = settings.trafficSo1AccessToken || '';
+        document.getElementById('setAutoApproveMoney').checked = !!settings.autoApproveTaskMoney;
+      }
     }
 
     document.getElementById('btnTestTs1Cookie').addEventListener('click', async () => {
@@ -711,10 +729,35 @@
     }
 
     document.getElementById('btnRefreshTs1Live').addEventListener('click', () => {
-      refreshTrafficSo1LiveBanner();
-      showToast('Đã đồng bộ số View & Thu nhập mới nhất từ TrafficSo1!');
+      autoSyncAllAdminDataNow(true);
+      showToast('Đã đồng bộ toàn bộ dữ liệu Admin & TrafficSo1!');
     });
+
+    // TỰ ĐỘNG CẬP NHẬT TOÀN BỘ DỮ LIỆU CỦA TAB ADMIN 1 GIÂY 1 LẦN (1000ms) MÀ KHÔNG CẦN LOAD LẠI WEB
+    let __adminAutoRefreshRunning = false;
+    async function autoSyncAllAdminDataNow(manual = false) {
+      if (!isAdminLogged() || __adminAutoRefreshRunning) return;
+      __adminAutoRefreshRunning = true;
+      const syncTextEl = document.getElementById('liveSyncText');
+      try {
+        await Promise.all([
+          pullRemoteDatabase(true),
+          refreshTrafficSo1LiveBanner()
+        ]);
+        renderAdminAll(manual);
+        if (syncTextEl) {
+          const nowStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          syncTextEl.textContent = `Live 1s/lần (${nowStr})`;
+        }
+      } catch (e) {} finally {
+        __adminAutoRefreshRunning = false;
+      }
+    }
+
     refreshTrafficSo1LiveBanner();
+    setInterval(() => {
+      autoSyncAllAdminDataNow(false);
+    }, 1000);
 
     document.getElementById('btnApproveAllPendingTasks').addEventListener('click', () => {
       const tasks = getAllKeyTasks();

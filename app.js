@@ -100,8 +100,8 @@ function mergeUsersList(localUsers, remoteUsers) {
 
 async function pullRemoteDatabase(forceOverwriteFromRemote = false) {
   if (__isSyncingDb) return false;
-  // Nếu vừa mới bấm nút lưu trên máy này trong vòng 1.5 giây thì đợi push xong
-  if (!forceOverwriteFromRemote && Date.now() - __lastPushTime < 1500) return false;
+  // Nếu vừa mới bấm nút lưu trên máy này trong vòng 600ms thì đợi push xong
+  if (!forceOverwriteFromRemote && Date.now() - __lastPushTime < 600) return false;
   __isSyncingDb = true;
   try {
     let remote = null;
@@ -204,10 +204,10 @@ async function pushRemoteDatabase() {
   window.dispatchEvent(new CustomEvent('db-synced'));
 }
 
-// Tự động kết nối Cloud Database ngay khi mở trang và đồng bộ liên tục mỗi 2.5 giây
+// Tự động kết nối Cloud Database ngay khi mở trang và đồng bộ liên tục mỗi 1 giây (1000ms)
 if (typeof window !== 'undefined') {
   pullRemoteDatabase(true);
-  setInterval(() => pullRemoteDatabase(false), 2500);
+  setInterval(() => pullRemoteDatabase(false), 1000);
 }
 
 function getSystemSettings() {
