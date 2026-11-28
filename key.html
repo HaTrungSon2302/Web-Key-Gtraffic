@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nhận Key Thành Công - Get Key Panel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="tizi-dark is-getkey-tab">
+  <main style="width: 100%; max-width: 1200px; margin: 0 auto;">
+    <section id="tab-getkey" class="tizi-getkey-page">
+      <div class="tizi-getkey-container">
+        <header class="page-header">
+          <h1>Get <span>Key Panel</span></h1>
+        </header>
+
+        <section class="shell key-shell" aria-label="Kết Quả Nhận Key">
+          <div class="form-side key-panel">
+            <h2 style="color: #8ee7c7;">🎉 Nhận Key Thành Công</h2>
+            <p class="key-subtitle">Bạn Đã Hoàn Thành Vượt Link. Sao Chép Mã Key Bên Dưới Để Sử Dụng.</p>
+
+            <!-- Thông tin Game kèm ảnh logo HD -->
+            <div style="display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;background:rgba(8,15,28,0.6);border:1px solid rgba(168,243,238,0.35);margin-bottom:16px;">
+              <img id="destGameIcon" src="" alt="Game Icon" style="width:48px;height:48px;border-radius:11px;object-fit:cover;border:1px solid rgba(168,243,238,0.5);">
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:0.78rem;color:#d5e0ec;">Tựa Game Đã Chọn:</div>
+                <div id="destGameName" style="font-size:1.15rem;font-weight:800;color:#fff;">Free Fire</div>
+              </div>
+              <div style="text-align:right;font-size:0.78rem;color:#54e4ff;font-weight:700;">
+                <div id="destDuration">1 Ngày</div>
+                <div id="destDevices" style="color:#8ee7c7;">1 Máy</div>
+              </div>
+            </div>
+
+            <!-- Trạng thái ghi nhận nhiệm vụ vượt link -->
+            <div id="taskRewardBanner" hidden style="margin-bottom:14px;padding:10px 14px;border-radius:11px;background:rgba(16,185,129,0.14);border:1px solid rgba(142,231,199,0.4);font-size:0.83rem;color:#8ee7c7;text-align:center;font-weight:600;"></div>
+
+            <!-- Hộp hiển thị Key -->
+            <div class="claimed-key-vault">
+              <div style="font-size:0.82rem;color:#dbe5f6;text-align:center;font-weight:650;">MÃ KEY VIP CỦA BẠN:</div>
+              <div class="vault-code-box" id="finalKeyText">
+                Keygamevipfree-FASDFW-SADSC
+              </div>
+
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;">
+                <button type="button" class="primary" id="btnCopyKey" style="margin-top:0;min-height:46px;">
+                  📋 Sao Chép Key
+                </button>
+                <button type="button" class="action" id="btnDownloadTxt" style="min-height:46px;">
+                  ⬇ Tải File .TXT
+                </button>
+              </div>
+
+              <div style="margin-top:10px;">
+                <a href="index.html" class="action" style="width:100%;">
+                  ⬅ Quay Lại Chọn Game
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <div id="toastContainer"></div>
+
+  <script src="app.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const gameIdParam = params.get('gameId');
+    const gameNameParam = params.get('game');
+    const taskIdParam = params.get('taskId');
+    let keyParam = params.get('key');
+
+    const matchedGame = GAMES_LIST.find(g => g.id === gameIdParam) ||
+                        GAMES_LIST.find(g => g.name.toLowerCase() === (gameNameParam || '').toLowerCase()) ||
+                        GAMES_LIST[0];
+
+    const displayGameName = gameNameParam || (matchedGame ? matchedGame.name : 'Free Fire');
+    const hours = params.get('hours') || (matchedGame ? matchedGame.hours : 24);
+    const devices = params.get('devices') || (matchedGame ? matchedGame.devices : 1);
+
+    if (!keyParam || !keyParam.trim()) {
+      keyParam = generateRandomVipKey();
+    }
+
+    document.getElementById('destGameIcon').src = (matchedGame ? matchedGame.icon : 'icons/free-fire.png') + '?v=hd';
+    document.getElementById('destGameName').textContent = displayGameName;
+    document.getElementById('destDuration').textContent = formatDurationText(hours);
+    document.getElementById('destDevices').textContent = `${devices} Máy`;
+    document.getElementById('finalKeyText').textContent = keyParam;
+
+    // Đánh dấu nhiệm vụ đã vượt link tới trang đích
+    if (taskIdParam) {
+      const updatedTask = markTaskReachedDestination(taskIdParam);
+      if (updatedTask) {
+        const banner = document.getElementById('taskRewardBanner');
+        banner.hidden = false;
+        if (updatedTask.moneyStatus === 'approved') {
+          banner.textContent = `✔ Lần Get Key này đã được duyệt cộng +${formatVND(updatedTask.rewardAmount)} vào tài khoản "${updatedTask.username}"!`;
+        } else {
+          banner.textContent = `⏳ Đã ghi nhận vượt link cho tài khoản "${updatedTask.username}". Trạng thái tiền thưởng (+${formatVND(updatedTask.rewardAmount)}): Chờ Admin duyệt.`;
+        }
+      }
+    }
+
+    document.getElementById('btnCopyKey').addEventListener('click', () => {
+      const k = document.getElementById('finalKeyText').textContent.trim();
+      navigator.clipboard.writeText(k).then(() => showToast('Đã Sao Chép Mã Key VIP Thành Công!'));
+    });
+
+    document.getElementById('btnDownloadTxt').addEventListener('click', () => {
+      const k = document.getElementById('finalKeyText').textContent.trim();
+      const content = `Game: ${displayGameName}\nKey VIP: ${k}\nThời hạn: ${formatDurationText(hours)} - ${devices} Máy\n`;
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Key-${displayGameName.replace(/\s+/g, '_')}.txt`;
+      a.click();
+      showToast('Đã Tải File Key .TXT!');
+    });
+  </script>
+</body>
+</html>

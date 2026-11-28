@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Get Key Panel - Hệ Thống Nhận Key Game VIP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="tizi-dark is-getkey-tab">
+  <main style="width: 100%; max-width: 1200px; margin: 0 auto;">
+    <section id="tab-getkey" class="tizi-getkey-page">
+      <div class="tizi-getkey-container">
+        <header class="page-header">
+          <h1>Get <span>Key Panel</span></h1>
+        </header>
+
+        <section class="shell key-shell" aria-label="Get Key Panel">
+          <div class="form-side key-panel">
+
+            <!-- THANH THÔNG TIN TÀI KHOẢN USER (Khi đã đăng nhập) -->
+            <div id="userInfoBar" hidden style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:14px;background:rgba(6,13,26,0.75);border:1px solid rgba(168,243,238,0.28);margin-bottom:18px;">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <div style="width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#2563eb,#04b5cf);display:grid;place-items:center;font-weight:800;color:#fff;" id="userAvatarChar">U</div>
+                <div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <strong id="userDisplayName" style="font-size:0.95rem;color:#fff;">username</strong>
+                    <span id="userStatusBadge" style="font-size:0.7rem;padding:2px 8px;border-radius:999px;font-weight:700;">Chờ Duyệt</span>
+                  </div>
+                  <div style="font-size:0.78rem;color:#94a3b8;">
+                    Số Dư Ví: <strong id="userBalanceText" style="color:#54e4ff;">0 đ</strong>
+                  </div>
+                </div>
+              </div>
+              <button type="button" id="btnLogoutUser" class="action" style="min-height:34px;padding:6px 12px;font-size:0.78rem;">
+                Đăng Xuất
+              </button>
+            </div>
+
+            <!-- MÀN HÌNH 1: ĐĂNG NHẬP / ĐĂNG KÝ TÀI KHOẢN (Khi chưa đăng nhập) -->
+            <div id="authPanelView">
+              <h2 id="authTitle">Đăng Nhập Tài Khoản</h2>
+              <p class="key-subtitle" id="authSubtitle">Bạn Cần Đăng Ký &amp; Được Admin Duyệt Tài Khoản Mới Có Thể Get Key.</p>
+
+              <!-- Nút chuyển tab Đăng nhập / Đăng ký -->
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:18px;background:rgba(8,15,28,0.6);padding:5px;border-radius:12px;border:1px solid rgba(220,232,248,0.2);">
+                <button type="button" id="tabBtnLogin" class="primary" style="margin-top:0;min-height:38px;padding:8px;font-size:0.88rem;border-radius:9px;">
+                  Đăng Nhập
+                </button>
+                <button type="button" id="tabBtnRegister" class="action" style="min-height:38px;padding:8px;font-size:0.88rem;border:0;border-radius:9px;">
+                  Đăng Ký Mới
+                </button>
+              </div>
+
+              <form id="authForm">
+                <div class="form-group">
+                  <label class="get-label" for="authUsername">Tên Tài Khoản:</label>
+                  <div class="get-field">
+                    <span class="field-icon">👤</span>
+                    <input type="text" id="authUsername" placeholder="Nhập tên tài khoản..." required autocomplete="username">
+                  </div>
+                </div>
+
+                <div class="form-group" style="margin-top:14px;">
+                  <label class="get-label" for="authPassword">Mật Khẩu:</label>
+                  <div class="get-field">
+                    <span class="field-icon">🔒</span>
+                    <input type="password" id="authPassword" placeholder="Nhập mật khẩu..." required autocomplete="current-password">
+                  </div>
+                </div>
+
+                <button type="submit" class="primary" id="btnSubmitAuth">
+                  <span id="btnSubmitAuthText">Đăng Nhập Ngay</span>
+                </button>
+              </form>
+            </div>
+
+            <!-- MÀN HÌNH 2: THÔNG BÁO CHỜ ADMIN DUYỆT TÀI KHOẢN -->
+            <div id="pendingApprovalView" hidden>
+              <div class="announcement-banner" style="margin-top:8px;padding:18px;font-size:0.92rem;line-height:1.6;">
+                <div style="font-size:2rem;margin-bottom:8px;">⏳</div>
+                <strong style="font-size:1.08rem;color:#fff;display:block;margin-bottom:6px;">
+                  Tài Khoản Của Bạn Đang Chờ Admin Phê Duyệt!
+                </strong>
+                <p id="pendingMessageDesc" style="color:#ffe699;">
+                  Tài khoản vừa đăng ký cần được Admin duyệt kích hoạt trước khi có thể sử dụng chức năng Get Key. Vui lòng liên hệ Admin hoặc bấm kiểm tra lại bên dưới.
+                </p>
+                <button type="button" id="btnCheckApprovalNow" class="primary" style="margin-top:14px;min-height:44px;">
+                  🔄 Kiểm Tra Trạng Thái Duyệt
+                </button>
+              </div>
+            </div>
+
+            <!-- MÀN HÌNH 3: FORM GET KEY (Chỉ mở khi User đã đăng nhập & được Admin duyệt) -->
+            <form id="getKeyForm" class="tab-view" hidden>
+              <h2 id="panelTitle">Get Key</h2>
+              <p class="key-subtitle" id="panelIntro">Hoàn Thành Các Bước Vượt Link Để Nhận Key &amp; Cộng Tiền Thưởng.</p>
+
+              <label class="get-label" for="gameSelect">
+                <span class="label-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M7 10h10a4 4 0 0 1 4 4 4 4 0 0 1-4 4H7a4 4 0 0 1-4-4 4 4 0 0 1 4-4Z"></path>
+                    <path d="M8 13v2"></path><path d="M7 14h2"></path>
+                    <circle cx="16.5" cy="13.5" r=".9" fill="currentColor" stroke="none"></circle>
+                    <circle cx="19" cy="15.5" r=".9" fill="currentColor" stroke="none"></circle>
+                  </svg>
+                </span>
+                Chọn Tựa Game Cần Nhận Key:
+              </label>
+
+              <!-- Dropdown chọn game chuẩn TiziMart + Hiển thị kèm ảnh logo HD của từng game -->
+              <div class="get-field has-custom-select" id="customSelectField">
+                <span class="field-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M7 10h10a4 4 0 0 1 4 4 4 4 0 0 1-4 4H7a4 4 0 0 1-4-4 4 4 0 0 1 4-4Z"></path>
+                    <path d="M8 13v2"></path><path d="M7 14h2"></path>
+                    <circle cx="16.5" cy="13.5" r=".9" fill="currentColor" stroke="none"></circle>
+                    <circle cx="19" cy="15.5" r=".9" fill="currentColor" stroke="none"></circle>
+                  </svg>
+                </span>
+                <select id="gameSelect" required>
+                  <option value="">-- Chọn Game --</option>
+                </select>
+                <button class="custom-select-trigger" id="customSelectTrigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="trigger-game-content" id="triggerGameContent">-- Chọn Game --</span>
+                  <span class="trigger-chevron">▼</span>
+                </button>
+              </div>
+              <div class="custom-select-menu" id="customSelectMenu" role="listbox" hidden></div>
+
+              <!-- Thời Hạn Key & Thiết Bị -->
+              <div class="get-grid">
+                <div>
+                  <label class="get-label" for="durationOutput"><span class="label-icon" aria-hidden="true">◷</span> Thời Hạn Key:</label>
+                  <div class="get-field get-output-field"><span class="field-icon" aria-hidden="true">◷</span><output id="durationOutput">—</output></div>
+                </div>
+                <div>
+                  <label class="get-label" for="deviceCount"><span class="label-icon" aria-hidden="true">▯</span> Thiết Bị:</label>
+                  <div class="get-field get-output-field"><span class="field-icon" aria-hidden="true">▯</span><output id="deviceCount">—</output></div>
+                </div>
+              </div>
+
+              <!-- Quy trình vượt link -->
+              <div class="get-guide" id="guideBox">
+                <div class="get-guide-icon" aria-hidden="true">I</div>
+                <div>
+                  <strong id="guideTitle">Quy Trình Vượt Link:</strong>
+                  <ol id="guideSteps">
+                    <li>Chọn Game Và Nhấn Nút Get Key.</li>
+                    <li>Vượt Link Rút Gọn Để Nhận Key.</li>
+                    <li>Mỗi Key Chỉ Có Thể Lấy 1 Lần Và Token Có Hạn — Load Lại Web Là Hủy Token Phải Get Lại Từ Đầu.</li>
+                  </ol>
+                </div>
+              </div>
+
+              <button class="primary get-start" id="getStart" type="submit" disabled>
+                <span id="getButtonText">Get Key</span>
+              </button>
+
+              <p id="keyMessage" class="key-message" hidden></p>
+            </form>
+          </div>
+        </section>
+      </div>
+
+      <!-- POPUP: Phiên Nhận Key (Token Session Popup chuẩn TiziMart) -->
+      <div id="getkeyPopupOverlay" class="tizi-gk-popup-overlay" role="dialog" aria-modal="true" aria-label="Phiên Nhận Key" hidden>
+        <div class="tizi-gk-popup-card">
+          <button type="button" id="btnCloseGetKeyPopup" class="tizi-gk-popup-close" aria-label="Đóng Popup">×</button>
+
+          <div id="tokenSessionBox" class="token-session-box">
+            <div class="token-header">
+              <div class="token-id-wrap">
+                <span class="token-label">Phiên Token (1 Lần):</span>
+                <code id="tokenShortId">2A7A2B...CEC3</code>
+              </div>
+              <div class="token-ttl-badge" id="tokenTtlBadge">
+                <span>⏱ Hết Hạn Sau:</span>
+                <strong id="tokenCountdown">10:00</strong>
+              </div>
+            </div>
+
+            <div class="token-progress-wrap">
+              <div class="token-progress-info">
+                <span id="tokenStepText">Tiến Trình Vượt Link: 0 / 1</span>
+                <span id="tokenPercentText">0%</span>
+              </div>
+              <div class="token-progress-bar">
+                <div class="token-progress-fill" id="tokenProgressFill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <p class="token-warning">
+              ⚠ Lưu Ý: Bấm Nút Bên Dưới Để Mở Link Vượt Ở <b>Tab Mới</b>. Vượt Xong, Hệ Thống Sẽ Tự Mở Trang Nhận Key Riêng Ở Tab Mới Đó!
+            </p>
+
+            <div class="token-actions">
+              <a class="primary token-step-btn" id="btnVerifyStep" href="#" target="_blank" rel="noopener noreferrer" role="button">
+                <span id="btnVerifyStepText">🔗 Bắt Đầu Vượt Link (Lần 1/1)</span>
+              </a>
+              <button type="button" class="action token-cancel-btn" id="btnCancelToken">
+                Hủy Phiên &amp; Chọn Lại
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toastContainer"></div>
+
+  <script src="app.js"></script>
+  <script>
+    let authMode = 'login'; // 'login' | 'register'
+    let selectedGameIndex = -1;
+    let countdownTimer = null;
+    let remainSeconds = APP_CONFIG.tokenTtl || 600;
+
+    const userInfoBar = document.getElementById('userInfoBar');
+    const authPanelView = document.getElementById('authPanelView');
+    const pendingApprovalView = document.getElementById('pendingApprovalView');
+    const getKeyForm = document.getElementById('getKeyForm');
+
+    const gameSelect = document.getElementById('gameSelect');
+    const customSelectField = document.getElementById('customSelectField');
+    const customSelectTrigger = document.getElementById('customSelectTrigger');
+    const triggerGameContent = document.getElementById('triggerGameContent');
+    const customSelectMenu = document.getElementById('customSelectMenu');
+    const durationOutput = document.getElementById('durationOutput');
+    const deviceCount = document.getElementById('deviceCount');
+    const getStartBtn = document.getElementById('getStart');
+    const keyMessage = document.getElementById('keyMessage');
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Kiểm tra trạng thái đăng nhập & duyệt tài khoản của User
+    function syncAuthView() {
+      const user = getCurrentUser();
+      if (!user) {
+        userInfoBar.style.display = 'none';
+        userInfoBar.hidden = true;
+        authPanelView.hidden = false;
+        pendingApprovalView.hidden = true;
+        getKeyForm.hidden = true;
+        return;
+      }
+
+      userInfoBar.hidden = false;
+      userInfoBar.style.display = 'flex';
+      document.getElementById('userAvatarChar').textContent = user.username.charAt(0).toUpperCase();
+      document.getElementById('userDisplayName').textContent = user.username;
+      document.getElementById('userBalanceText').textContent = formatVND(user.balance);
+
+      const badge = document.getElementById('userStatusBadge');
+      if (user.status === 'approved') {
+        badge.textContent = '✔ Đã Duyệt';
+        badge.style.background = 'rgba(142,231,199,0.2)';
+        badge.style.color = '#8ee7c7';
+        badge.style.border = '1px solid rgba(142,231,199,0.5)';
+
+        authPanelView.hidden = true;
+        pendingApprovalView.hidden = true;
+        getKeyForm.hidden = false;
+      } else if (user.status === 'banned') {
+        badge.textContent = '✖ Đã Khoá';
+        badge.style.background = 'rgba(255,182,196,0.2)';
+        badge.style.color = '#ffb6c4';
+        badge.style.border = '1px solid rgba(255,182,196,0.5)';
+
+        authPanelView.hidden = true;
+        pendingApprovalView.hidden = false;
+        getKeyForm.hidden = true;
+        document.getElementById('pendingMessageDesc').textContent = 'Tài khoản của bạn đã bị Admin tạm khoá quyền Get Key.';
+      } else {
+        badge.textContent = '⏳ Chờ Admin Duyệt';
+        badge.style.background = 'rgba(255,196,38,0.2)';
+        badge.style.color = '#ffe699';
+        badge.style.border = '1px solid rgba(255,196,38,0.5)';
+
+        authPanelView.hidden = true;
+        pendingApprovalView.hidden = false;
+        getKeyForm.hidden = true;
+        document.getElementById('pendingMessageDesc').textContent = 'Tài khoản vừa đăng ký cần được Admin duyệt kích hoạt trước khi có thể sử dụng chức năng Get Key.';
+      }
+    }
+
+    // Chuyển tab Đăng nhập / Đăng ký
+    const tabBtnLogin = document.getElementById('tabBtnLogin');
+    const tabBtnRegister = document.getElementById('tabBtnRegister');
+    function setAuthMode(mode) {
+      authMode = mode;
+      if (mode === 'login') {
+        tabBtnLogin.className = 'primary';
+        tabBtnRegister.className = 'action';
+        document.getElementById('authTitle').textContent = 'Đăng Nhập Tài Khoản';
+        document.getElementById('btnSubmitAuthText').textContent = 'Đăng Nhập Ngay';
+      } else {
+        tabBtnRegister.className = 'primary';
+        tabBtnLogin.className = 'action';
+        document.getElementById('authTitle').textContent = 'Đăng Ký Tài Khoản Mới';
+        document.getElementById('btnSubmitAuthText').textContent = 'Đăng Ký Tài Khoản (Chờ Admin Duyệt)';
+      }
+    }
+    tabBtnLogin.addEventListener('click', () => setAuthMode('login'));
+    tabBtnRegister.addEventListener('click', () => setAuthMode('register'));
+
+    document.getElementById('authForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const u = document.getElementById('authUsername').value;
+      const p = document.getElementById('authPassword').value;
+      const res = authMode === 'login' ? loginUser(u, p) : registerUser(u, p);
+      if (!res.ok) {
+        showToast(res.message, 'error');
+        return;
+      }
+      showToast(res.message, 'success');
+      document.getElementById('authPassword').value = '';
+      syncAuthView();
+    });
+
+    document.getElementById('btnLogoutUser').addEventListener('click', () => {
+      logoutUser();
+      syncAuthView();
+      showToast('Đã đăng xuất tài khoản.');
+    });
+
+    document.getElementById('btnCheckApprovalNow').addEventListener('click', () => {
+      syncAuthView();
+      const user = getCurrentUser();
+      if (user && user.status === 'approved') {
+        showToast('Tài khoản đã được Admin duyệt! Bạn có thể Get Key ngay.');
+      } else {
+        showToast('Tài khoản vẫn đang chờ Admin duyệt!', 'error');
+      }
+    });
+
+    // Tự động lắng nghe khi Admin duyệt ở tab khác
+    window.addEventListener('storage', () => {
+      syncAuthView();
+    });
+
+    function renderGameSelector() {
+      gameSelect.innerHTML = '<option value="">-- Chọn Game --</option>';
+      GAMES_LIST.forEach((g, idx) => {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = g.name;
+        if (idx === selectedGameIndex) opt.selected = true;
+        gameSelect.appendChild(opt);
+      });
+
+      customSelectMenu.innerHTML = '';
+      const emptyBtn = document.createElement('button');
+      emptyBtn.type = 'button';
+      emptyBtn.className = 'custom-select-option' + (selectedGameIndex === -1 ? ' is-selected' : '');
+      emptyBtn.setAttribute('role', 'option');
+      emptyBtn.textContent = '-- Chọn Game --';
+      emptyBtn.addEventListener('click', () => selectGameByIndex(-1));
+      customSelectMenu.appendChild(emptyBtn);
+
+      GAMES_LIST.forEach((g, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'custom-select-option' + (idx === selectedGameIndex ? ' is-selected' : '');
+        btn.setAttribute('role', 'option');
+        btn.innerHTML = `
+          <span class="option-left">
+            <img class="option-game-icon" src="${g.icon}?v=hd" alt="${escapeHtml(g.name)}">
+            <span>${escapeHtml(g.name)}</span>
+          </span>
+          <span class="option-meta-badge">${formatDurationText(g.hours)}</span>
+        `;
+        btn.addEventListener('click', () => selectGameByIndex(idx));
+        customSelectMenu.appendChild(btn);
+      });
+
+      updateSelectedGameInfo();
+    }
+
+    function selectGameByIndex(idx) {
+      selectedGameIndex = idx;
+      gameSelect.value = idx >= 0 ? String(idx) : '';
+      closeCustomDropdown();
+      keyMessage.hidden = true;
+      renderGameSelector();
+    }
+
+    function updateSelectedGameInfo() {
+      const game = selectedGameIndex >= 0 ? GAMES_LIST[selectedGameIndex] : null;
+      if (!game) {
+        triggerGameContent.innerHTML = '-- Chọn Game --';
+        durationOutput.textContent = '—';
+        deviceCount.textContent = '—';
+        getStartBtn.disabled = true;
+      } else {
+        triggerGameContent.innerHTML = `
+          <img class="trigger-game-icon" src="${game.icon}?v=hd" alt="${escapeHtml(game.name)}">
+          <span>${escapeHtml(game.name)}</span>
+        `;
+        durationOutput.textContent = formatDurationText(game.hours || 24);
+        deviceCount.textContent = `${game.devices || 1} Máy`;
+        getStartBtn.disabled = false;
+      }
+    }
+
+    function toggleCustomDropdown() {
+      if (customSelectMenu.hidden) {
+        customSelectMenu.hidden = false;
+        customSelectField.classList.add('is-open');
+        customSelectTrigger.setAttribute('aria-expanded', 'true');
+      } else {
+        closeCustomDropdown();
+      }
+    }
+
+    function closeCustomDropdown() {
+      customSelectMenu.hidden = true;
+      customSelectField.classList.remove('is-open');
+      customSelectTrigger.setAttribute('aria-expanded', 'false');
+    }
+
+    customSelectTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleCustomDropdown();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!customSelectField.contains(e.target) && !customSelectMenu.contains(e.target)) {
+        closeCustomDropdown();
+      }
+    });
+
+    // Bấm Get Key -> Kiểm tra tài khoản đã duyệt + Lưu lịch sử lấy key hack gì cho Admin Dashboard
+    getKeyForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const user = getCurrentUser();
+      if (!user || user.status !== 'approved') {
+        showToast('Tài khoản của bạn chưa được Admin duyệt!', 'error');
+        syncAuthView();
+        return;
+      }
+
+      const game = selectedGameIndex >= 0 ? GAMES_LIST[selectedGameIndex] : null;
+      if (!game) return;
+
+      const tokenInfo = generateSessionTokenHex();
+      const randomKey = generateRandomVipKey();
+
+      // Tạo trước taskId để gán vào link đích
+      const tempDest = buildDestinationUrl(game, randomKey, '');
+      const tempShort = buildShortenerQuickLink(tempDest);
+      const taskRecord = createKeyTaskRecord(user, game, randomKey, tokenInfo.short, tempShort, tempDest);
+
+      // Cập nhật lại URL đích có chứa taskId để khi vượt link xong trang key.html báo về hệ thống
+      const finalDestUrl = buildDestinationUrl(game, randomKey, taskRecord.id);
+      const finalShortUrl = buildShortenerQuickLink(finalDestUrl);
+
+      const allTasks = getAllKeyTasks();
+      const tIdx = allTasks.findIndex(t => t.id === taskRecord.id);
+      if (tIdx !== -1) {
+        allTasks[tIdx].destUrl = finalDestUrl;
+        allTasks[tIdx].shortUrl = finalShortUrl;
+        saveAllKeyTasks(allTasks);
+      }
+
+      document.getElementById('tokenShortId').textContent = tokenInfo.short;
+      document.getElementById('tokenStepText').textContent = 'Tiến Trình Vượt Link: 0 / 1';
+      document.getElementById('tokenPercentText').textContent = '0%';
+      document.getElementById('tokenProgressFill').style.width = '0%';
+      document.getElementById('btnVerifyStepText').textContent = '🔗 Bắt Đầu Vượt Link (Lần 1/1)';
+      document.getElementById('btnVerifyStep').href = finalShortUrl;
+
+      startTokenCountdown(APP_CONFIG.tokenTtl || 600);
+      document.getElementById('getkeyPopupOverlay').hidden = false;
+      showToast('Đã Tạo Token! Hoàn Thành Vượt Link Để Nhận Key.');
+    });
+
+    document.getElementById('btnVerifyStep').addEventListener('click', () => {
+      document.getElementById('tokenStepText').textContent = 'Tiến Trình Vượt Link: 1 / 1';
+      document.getElementById('tokenPercentText').textContent = '100%';
+      document.getElementById('tokenProgressFill').style.width = '100%';
+    });
+
+    function startTokenCountdown(seconds) {
+      clearInterval(countdownTimer);
+      remainSeconds = seconds;
+      const el = document.getElementById('tokenCountdown');
+      const renderTime = () => {
+        const m = String(Math.floor(remainSeconds / 60)).padStart(2, '0');
+        const s = String(remainSeconds % 60).padStart(2, '0');
+        el.textContent = `${m}:${s}`;
+      };
+      renderTime();
+      countdownTimer = setInterval(() => {
+        remainSeconds--;
+        if (remainSeconds <= 0) {
+          clearInterval(countdownTimer);
+          cancelTokenSession('Phiên Token Đã Hết Hạn. Vui Lòng Chọn Lại Game Và Get Key Mới.', true);
+          return;
+        }
+        renderTime();
+      }, 1000);
+    }
+
+    function cancelTokenSession(msg, isError = false) {
+      clearInterval(countdownTimer);
+      document.getElementById('getkeyPopupOverlay').hidden = true;
+      keyMessage.hidden = false;
+      keyMessage.style.color = isError ? '#ffb6c4' : '#8ee7c7';
+      keyMessage.textContent = msg;
+    }
+
+    document.getElementById('btnCloseGetKeyPopup').addEventListener('click', () => {
+      cancelTokenSession('Đã Hủy Phiên Token. Bạn Có Thể Chọn Lại Game Và Get Key Mới.');
+    });
+
+    document.getElementById('btnCancelToken').addEventListener('click', () => {
+      cancelTokenSession('Đã Hủy Phiên Token. Bạn Có Thể Chọn Lại Game Và Get Key Mới.');
+    });
+
+    renderGameSelector();
+    syncAuthView();
+  </script>
+</body>
+</html>

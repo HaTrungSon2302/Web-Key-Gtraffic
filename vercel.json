@@ -1,0 +1,11 @@
+{
+  "cleanUrls": false,
+  "trailingSlash": false,
+  "rewrites": [
+    { "source": "/get-key", "destination": "/index.html" },
+    { "source": "/key", "destination": "/key.html" },
+    { "source": "/admin", "destination": "/admin-dashboard.html" },
+    { "source": "/rut-tien-vip", "destination": "/rut-tien-vip.html" },
+    { "source": "/lich-su-nhiem-vu", "destination": "/lich-su-nhiem-vu.html" }
+  ]
+}

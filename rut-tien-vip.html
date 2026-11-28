@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cổng Rút Tiền Nội Bộ - Hệ Thống Get Key VIP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .wd-card {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(8, 15, 28, 0.72);
+      border: 1px solid rgba(220, 232, 248, 0.22);
+      margin-bottom: 8px;
+      font-size: 0.84rem;
+    }
+    .wd-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+    .wd-badge.approved {
+      background: rgba(16, 185, 129, 0.2);
+      color: #8ee7c7;
+      border: 1px solid rgba(142, 231, 199, 0.5);
+    }
+    .wd-badge.pending {
+      background: rgba(245, 158, 11, 0.2);
+      color: #ffe699;
+      border: 1px solid rgba(255, 196, 38, 0.5);
+    }
+    .wd-badge.rejected {
+      background: rgba(244, 63, 94, 0.2);
+      color: #ffb6c4;
+      border: 1px solid rgba(255, 182, 196, 0.5);
+    }
+  </style>
+</head>
+<body class="tizi-dark is-getkey-tab">
+  <main style="width: 100%; max-width: 1200px; margin: 0 auto;">
+    <section id="tab-getkey" class="tizi-getkey-page">
+      <div class="tizi-getkey-container">
+        <header class="page-header">
+          <h1>Cổng <span>Rút Tiền Ẩn</span></h1>
+          <p style="color:#d5e0ec;font-size:0.88rem;">Chỉ Dành Riêng Cho Thành Viên Được Cung Cấp Đường Link Này</p>
+        </header>
+
+        <section class="shell key-shell">
+          <div class="form-side key-panel">
+            <!-- Khi chưa đăng nhập -->
+            <div id="wdNotLogged" hidden style="text-align:center;padding:24px;">
+              <p style="margin-bottom:14px;color:#ffe699;font-weight:600;">Vui lòng đăng nhập tài khoản trước khi thực hiện rút tiền.</p>
+              <a href="index.html" class="primary" style="max-width:240px;margin:0 auto;text-decoration:none;">Về Trang Đăng Nhập</a>
+            </div>
+
+            <!-- Khi đã đăng nhập -->
+            <div id="wdLoggedBox" hidden>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-radius:14px;background:rgba(6,13,26,0.8);border:1px solid rgba(84,228,255,0.35);margin-bottom:18px;flex-wrap:wrap;gap:10px;">
+                <div>
+                  <div style="font-size:0.78rem;color:#94a3b8;">Tài Khoản: <strong id="wdUsername" style="color:#fff;">user</strong></div>
+                  <div style="font-size:0.82rem;color:#d5e0ec;margin-top:2px;">Số Dư Khả Dụng: <strong id="wdBalance" style="font-size:1.15rem;color:#54e4ff;">0 đ</strong></div>
+                </div>
+                <div style="font-size:0.76rem;color:#8ee7c7;text-align:right;">
+                  <div>Tối thiểu rút: <strong id="wdMinText">10.000 đ</strong></div>
+                </div>
+              </div>
+
+              <form id="withdrawForm">
+                <div class="form-group">
+                  <label class="get-label">Ngân Hàng / Ví Điện Tử Nhận Tiền:</label>
+                  <div class="get-field">
+                    <span class="field-icon">🏦</span>
+                    <input type="text" id="wdBankName" placeholder="VD: MB Bank, Vietcombank, Momo..." required>
+                  </div>
+                </div>
+
+                <div class="form-group" style="margin-top:12px;">
+                  <label class="get-label">Số Tài Khoản / Số Điện Thoại Ví:</label>
+                  <div class="get-field">
+                    <span class="field-icon">💳</span>
+                    <input type="text" id="wdAccountNumber" placeholder="Nhập chính xác số tài khoản..." required>
+                  </div>
+                </div>
+
+                <div class="form-group" style="margin-top:12px;">
+                  <label class="get-label">Tên Chủ Tài Khoản (VIẾT HOA KHÔNG DẤU):</label>
+                  <div class="get-field">
+                    <span class="field-icon">👤</span>
+                    <input type="text" id="wdAccountHolder" placeholder="VD: NGUYEN VAN A" required>
+                  </div>
+                </div>
+
+                <div class="form-group" style="margin-top:12px;">
+                  <label class="get-label">Số Tiền Muốn Rút (VNĐ):</label>
+                  <div class="get-field">
+                    <span class="field-icon">💰</span>
+                    <input type="number" id="wdAmount" placeholder="VD: 50000" min="1000" step="500" required>
+                  </div>
+                </div>
+
+                <button type="submit" class="primary" style="margin-top:18px;">
+                  💸 Gửi Yêu Cầu Rút Tiền
+                </button>
+              </form>
+
+              <div style="margin-top:24px;padding-top:18px;border-top:1px solid rgba(231,241,255,0.16);">
+                <h3 style="font-size:0.95rem;font-weight:800;margin-bottom:10px;color:#a8f3ee;">📋 Lịch Sử Rút Tiền Của Bạn</h3>
+                <div id="wdHistoryList"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <div id="toastContainer"></div>
+  <script src="app.js"></script>
+  <script>
+    function renderWithdrawPage() {
+      const user = getCurrentUser();
+      const wdNotLogged = document.getElementById('wdNotLogged');
+      const wdLoggedBox = document.getElementById('wdLoggedBox');
+
+      if (!user) {
+        wdNotLogged.hidden = false;
+        wdLoggedBox.hidden = true;
+        return;
+      }
+
+      wdNotLogged.hidden = true;
+      wdLoggedBox.hidden = false;
+
+      const settings = getSystemSettings();
+      document.getElementById('wdUsername').textContent = user.username;
+      document.getElementById('wdBalance').textContent = formatVND(user.balance);
+      document.getElementById('wdMinText').textContent = formatVND(settings.minWithdraw || 10000);
+
+      const list = getAllWithdrawals().filter(w => w.userId === user.id);
+      const container = document.getElementById('wdHistoryList');
+      container.innerHTML = '';
+
+      if (list.length === 0) {
+        container.innerHTML = `<div style="text-align:center;padding:16px;color:#94a3b8;font-size:0.84rem;">Chưa có lệnh rút tiền nào.</div>`;
+        return;
+      }
+
+      list.forEach(w => {
+        const div = document.createElement('div');
+        div.className = 'wd-card';
+        let stHtml = '';
+        if (w.status === 'approved') {
+          stHtml = `<span class="wd-badge approved">✔ Đã Chuyển Khoản</span>`;
+        } else if (w.status === 'rejected') {
+          stHtml = `<span class="wd-badge rejected">✖ Từ Chối (Đã Hoàn Tiền)</span>`;
+        } else {
+          stHtml = `<span class="wd-badge pending">⏳ Đang Chờ Duyệt</span>`;
+        }
+
+        div.innerHTML = `
+          <div>
+            <div style="font-weight:800;color:#54e4ff;font-size:0.95rem;">-${formatVND(w.amount)}</div>
+            <div style="color:#dbe5f6;font-size:0.8rem;">${w.bankName} - <strong>${w.accountNumber}</strong> (${w.accountHolder})</div>
+            <div style="color:#94a3b8;font-size:0.72rem;margin-top:2px;">${formatDateTime(w.createdAt)}</div>
+          </div>
+          <div>${stHtml}</div>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    document.getElementById('withdrawForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const user = getCurrentUser();
+      if (!user) return;
+
+      const bank = document.getElementById('wdBankName').value;
+      const accNum = document.getElementById('wdAccountNumber').value;
+      const holder = document.getElementById('wdAccountHolder').value;
+      const amount = document.getElementById('wdAmount').value;
+
+      const res = createWithdrawalRequest(user.id, amount, bank, accNum, holder);
+      if (!res.ok) {
+        showToast(res.message, 'error');
+        return;
+      }
+      showToast(res.message, 'success');
+      document.getElementById('wdAmount').value = '';
+      renderWithdrawPage();
+    });
+
+    window.addEventListener('storage', renderWithdrawPage);
+    renderWithdrawPage();
+  </script>
+</body>
+</html>

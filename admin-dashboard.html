@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard - Quản Lý User, Duyệt Tiền Get Key &amp; Rút Tiền</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .admin-container {
+      width: min(100%, 1140px);
+      margin: 0 auto;
+    }
+    .admin-stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 820px) {
+      .admin-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    .stat-card {
+      padding: 16px;
+      border-radius: 16px;
+      background: rgba(13, 22, 39, 0.82);
+      border: 1px solid rgba(168, 243, 238, 0.28);
+    }
+    .stat-card span {
+      font-size: 0.78rem;
+      color: #94a3b8;
+      display: block;
+    }
+    .stat-card strong {
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: #fff;
+      margin-top: 4px;
+      display: block;
+    }
+    .admin-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .admin-tab-btn {
+      padding: 10px 18px;
+      border-radius: 12px;
+      border: 1px solid rgba(220, 232, 248, 0.25);
+      background: rgba(13, 22, 39, 0.7);
+      color: #dbe5f6;
+      font: inherit;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .admin-tab-btn.active {
+      background: linear-gradient(110deg, #2563eb, #04b5cf);
+      border-color: #a8f3ee;
+      color: #fff;
+    }
+    .admin-panel-box {
+      padding: 22px;
+      border-radius: 20px;
+      background: rgba(13, 22, 39, 0.82);
+      border: 1px solid rgba(231, 241, 255, 0.28);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+    }
+    .table-wrap {
+      overflow-x: auto;
+    }
+    table.admin-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    table.admin-table th,
+    table.admin-table td {
+      padding: 12px 10px;
+      text-align: left;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      vertical-align: middle;
+    }
+    table.admin-table th {
+      color: #a8f3ee;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      background: rgba(6, 12, 24, 0.6);
+    }
+    .st-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+    .st-pill.approved {
+      background: rgba(16, 185, 129, 0.2);
+      color: #8ee7c7;
+      border: 1px solid rgba(142, 231, 199, 0.45);
+    }
+    .st-pill.pending {
+      background: rgba(245, 158, 11, 0.2);
+      color: #ffe699;
+      border: 1px solid rgba(255, 196, 38, 0.45);
+    }
+    .st-pill.rejected {
+      background: rgba(244, 63, 94, 0.2);
+      color: #ffb6c4;
+      border: 1px solid rgba(255, 182, 196, 0.45);
+    }
+    .btn-sm {
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font: inherit;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      margin-right: 4px;
+      margin-bottom: 4px;
+    }
+    .btn-sm.ok {
+      background: rgba(16, 185, 129, 0.25);
+      border-color: rgba(142, 231, 199, 0.55);
+      color: #8ee7c7;
+    }
+    .btn-sm.ok:hover {
+      background: #059669;
+      color: #fff;
+    }
+    .btn-sm.no {
+      background: rgba(244, 63, 94, 0.22);
+      border-color: rgba(255, 182, 196, 0.5);
+      color: #ffb6c4;
+    }
+    .btn-sm.no:hover {
+      background: #e11d48;
+      color: #fff;
+    }
+    .btn-sm.money {
+      background: rgba(37, 99, 235, 0.28);
+      border-color: rgba(84, 228, 255, 0.5);
+      color: #54e4ff;
+    }
+    .hidden-links-banner {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: rgba(6, 12, 24, 0.85);
+      border: 1px dashed rgba(84, 228, 255, 0.45);
+      margin-bottom: 18px;
+      font-size: 0.82rem;
+      align-items: center;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body class="tizi-dark is-getkey-tab">
+  <main style="width: 100%; padding: 0 12px;">
+    <section id="tab-getkey" class="tizi-getkey-page">
+      <div class="admin-container">
+        <header class="page-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <h1 style="margin:0;">Admin <span>Dashboard</span></h1>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <a href="index.html" class="action" style="min-height:38px;padding:6px 14px;font-size:0.82rem;">🌐 Mở Trang Get Key</a>
+            <button type="button" id="btnAdminLogout" class="action" hidden style="min-height:38px;padding:6px 14px;font-size:0.82rem;border-color:rgba(255,182,196,0.5);color:#ffb6c4;">Đăng Xuất Admin</button>
+          </div>
+        </header>
+
+        <!-- FORM ĐĂNG NHẬP ADMIN -->
+        <div id="adminLoginBox" class="key-shell" style="margin-top:24px;">
+          <div class="key-panel">
+            <h2>Đăng Nhập Quản Trị Viên</h2>
+            <p class="key-subtitle">Mặc định: Tài khoản <code>admin</code> / Mật khẩu <code>123</code></p>
+            <form id="adminLoginForm">
+              <div class="form-group">
+                <label class="get-label">Tài Khoản Admin:</label>
+                <div class="get-field">
+                  <span class="field-icon">🛡️</span>
+                  <input type="text" id="admUser" value="admin" required>
+                </div>
+              </div>
+              <div class="form-group" style="margin-top:12px;">
+                <label class="get-label">Mật Khẩu Admin:</label>
+                <div class="get-field">
+                  <span class="field-icon">🔑</span>
+                  <input type="password" id="admPass" value="123" required>
+                </div>
+              </div>
+              <button type="submit" class="primary">Truy Cập Admin Dashboard</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- NỘI DUNG DASHBOARD CHÍNH -->
+        <div id="adminMainView" hidden>
+          <!-- Hộp lưu đường dẫn 2 Link Ẩn cho Admin copy gửi riêng cho User -->
+          <div class="hidden-links-banner">
+            <div>
+              <strong style="color:#a8f3ee;">🔒 2 Đường Link Ẩn (Chỉ ai có link mới vào được):</strong>
+              <div style="margin-top:4px;color:#dbe5f6;">
+                • Link Rút Tiền Ẩn: <a href="rut-tien-vip.html" target="_blank" style="color:#54e4ff;font-family:monospace;" id="linkHiddenWithdraw">/rut-tien-vip.html</a>
+                &nbsp;|&nbsp;
+                • Link Lịch Sử Nhiệm Vụ Ẩn: <a href="lich-su-nhiem-vu.html" target="_blank" style="color:#8ee7c7;font-family:monospace;" id="linkHiddenHistory">/lich-su-nhiem-vu.html</a>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn-sm money" id="btnCopyWithdrawLink">📋 Copy Link Rút Tiền Ẩn</button>
+              <button type="button" class="btn-sm ok" id="btnCopyHistoryLink">📋 Copy Link Lịch Sử Ẩn</button>
+            </div>
+          </div>
+
+          <!-- Thống kê tổng quan -->
+          <div class="admin-stats">
+            <div class="stat-card">
+              <span>Tổng User (Chờ Duyệt)</span>
+              <strong id="stUsersCount">0 (0)</strong>
+            </div>
+            <div class="stat-card">
+              <span>Tổng Lượt Get Key</span>
+              <strong id="stTasksCount" style="color:#54e4ff;">0</strong>
+            </div>
+            <div class="stat-card">
+              <span>Lượt Đã Duyệt Cộng Tiền</span>
+              <strong id="stApprovedTasksCount" style="color:#8ee7c7;">0</strong>
+            </div>
+            <div class="stat-card">
+              <span>Lệnh Rút Tiền Chờ Duyệt</span>
+              <strong id="stPendingWithdraws" style="color:#ffe699;">0</strong>
+            </div>
+          </div>
+
+          <!-- Thanh chuyển Tab Quản trị -->
+          <div class="admin-tabs">
+            <button type="button" class="admin-tab-btn active" data-adm-tab="tasks">
+              🔑 Lịch Sử User Lấy Key Hack Gì &amp; Duyệt Tiền
+            </button>
+            <button type="button" class="admin-tab-btn" data-adm-tab="users">
+              👥 Duyệt Tài Khoản User &amp; Cộng Tiền
+            </button>
+            <button type="button" class="admin-tab-btn" data-adm-tab="withdrawals">
+              💸 Duyệt Lệnh Rút Tiền Ẩn
+            </button>
+            <button type="button" class="admin-tab-btn" data-adm-tab="settings">
+              ⚙️ Cài Đặt Mức Thưởng Key
+            </button>
+          </div>
+
+          <!-- TAB 1: XEM USER LẤY KEY HACK GÌ & DUYỆT TIỀN LINK ĐÓ -->
+          <div class="admin-panel-box" id="admTabTasks">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+              <h3 style="font-size:1.1rem;font-weight:800;color:#fff;">Danh Sách Lượt Get Key Của User (Xem Lấy Key Hack Gì &amp; Duyệt Tiền)</h3>
+              <button type="button" class="btn-sm ok" id="btnApproveAllPendingTasks">✔ Duyệt Cộng Tiền Tất Cả Lượt Đang Chờ</button>
+            </div>
+            <div class="table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Thời Gian</th>
+                    <th>Tài Khoản User</th>
+                    <th>Lấy Key Game / Hack Gì</th>
+                    <th>Mã Key Đã Cấp</th>
+                    <th>Trạng Thái Vượt Link</th>
+                    <th>Tiền Thưởng</th>
+                    <th>Trạng Thái Duyệt Tiền</th>
+                    <th>Thao Tác Admin</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyAdminTasks"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- TAB 2: DUYỆT TÀI KHOẢN USER & CỘNG/TRỪ TIỀN -->
+          <div class="admin-panel-box" id="admTabUsers" hidden>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+              <h3 style="font-size:1.1rem;font-weight:800;color:#fff;">Quản Lý Tài Khoản User (Phải Được Duyệt Mới Get Được Key)</h3>
+              <button type="button" class="btn-sm ok" id="btnApproveAllPendingUsers">✔ Duyệt Tất Cả Tài Khoản Đang Chờ</button>
+            </div>
+            <div class="table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Tài Khoản</th>
+                    <th>Mật Khẩu</th>
+                    <th>Ngày Đăng Ký</th>
+                    <th>Trạng Thái Duyệt</th>
+                    <th>Số Dư Ví</th>
+                    <th>Tổng Đã Kiếm</th>
+                    <th>Duyệt Tài Khoản / Cộng Tiền</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyAdminUsers"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- TAB 3: DUYỆT LỆNH RÚT TIỀN TỪ LINK ẨN -->
+          <div class="admin-panel-box" id="admTabWithdrawals" hidden>
+            <h3 style="font-size:1.1rem;font-weight:800;color:#fff;margin-bottom:14px;">Danh Sách Yêu Cầu Rút Tiền Từ Link Ẩn</h3>
+            <div class="table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Thời Gian</th>
+                    <th>Tài Khoản</th>
+                    <th>Số Tiền Rút</th>
+                    <th>Ngân Hàng / Ví</th>
+                    <th>Số Tài Khoản &amp; Chủ TK</th>
+                    <th>Trạng Thái</th>
+                    <th>Thao Tác</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyAdminWithdrawals"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- TAB 4: CÀI ĐẶT MỨC CỘNG TIỀN MỖI KEY -->
+          <div class="admin-panel-box" id="admTabSettings" hidden>
+            <h3 style="font-size:1.1rem;font-weight:800;color:#fff;margin-bottom:14px;">Cài Đặt Tiền Thưởng Mỗi Lần Get Key &amp; Rút Tiền</h3>
+            <form id="admSettingsForm" style="max-width:480px;">
+              <div class="form-group">
+                <label class="get-label">Số Tiền Cộng Cho User Mỗi Lần Get Key Được Duyệt (VNĐ):</label>
+                <input type="number" id="setRewardPerKey" class="form-input" min="0" step="50" required>
+              </div>
+              <div class="form-group">
+                <label class="get-label">Số Tiền Rút Tối Thiểu Tại Trang Rút Tiền Ẩn (VNĐ):</label>
+                <input type="number" id="setMinWithdraw" class="form-input" min="1000" step="1000" required>
+              </div>
+              <div class="form-group">
+                <label class="get-label" style="cursor:pointer;">
+                  <input type="checkbox" id="setAutoApproveMoney" style="width:18px;height:18px;">
+                  <span>Tự động duyệt cộng tiền ngay khi User vượt link tới trang đích key.html</span>
+                </label>
+              </div>
+              <button type="submit" class="primary" style="margin-top:12px;">💾 Lưu Cài Đặt Hệ Thống</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toastContainer"></div>
+  <script src="app.js"></script>
+  <script>
+    const adminLoginBox = document.getElementById('adminLoginBox');
+    const adminMainView = document.getElementById('adminMainView');
+    const btnAdminLogout = document.getElementById('btnAdminLogout');
+
+    function isAdminLogged() {
+      return localStorage.getItem(DB_KEYS.ADMIN_SESSION) === 'true';
+    }
+
+    function syncAdminAuth() {
+      if (isAdminLogged()) {
+        adminLoginBox.hidden = true;
+        adminMainView.hidden = false;
+        btnAdminLogout.hidden = false;
+        renderAdminAll();
+      } else {
+        adminLoginBox.hidden = false;
+        adminMainView.hidden = true;
+        btnAdminLogout.hidden = true;
+      }
+    }
+
+    document.getElementById('adminLoginForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const u = document.getElementById('admUser').value.trim();
+      const p = document.getElementById('admPass').value.trim();
+      if (u === APP_CONFIG.adminUsername && p === APP_CONFIG.adminPassword) {
+        localStorage.setItem(DB_KEYS.ADMIN_SESSION, 'true');
+        showToast('Đăng nhập Admin Dashboard thành công!');
+        syncAdminAuth();
+      } else {
+        showToast('Sai tài khoản hoặc mật khẩu Admin!', 'error');
+      }
+    });
+
+    btnAdminLogout.addEventListener('click', () => {
+      localStorage.removeItem(DB_KEYS.ADMIN_SESSION);
+      syncAdminAuth();
+    });
+
+    // Chuyển tab trong Admin Dashboard
+    document.querySelectorAll('[data-adm-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-adm-tab]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const tab = btn.getAttribute('data-adm-tab');
+        document.getElementById('admTabTasks').hidden = tab !== 'tasks';
+        document.getElementById('admTabUsers').hidden = tab !== 'users';
+        document.getElementById('admTabWithdrawals').hidden = tab !== 'withdrawals';
+        document.getElementById('admTabSettings').hidden = tab !== 'settings';
+      });
+    });
+
+    // Copy 2 link ẩn
+    const baseOrigin = window.location.origin + window.location.pathname.replace(/\/[^\/]*$/, '');
+    const fullWithdrawUrl = baseOrigin + '/rut-tien-vip.html';
+    const fullHistoryUrl = baseOrigin + '/lich-su-nhiem-vu.html';
+    document.getElementById('linkHiddenWithdraw').textContent = fullWithdrawUrl;
+    document.getElementById('linkHiddenHistory').textContent = fullHistoryUrl;
+
+    document.getElementById('btnCopyWithdrawLink').addEventListener('click', () => {
+      navigator.clipboard.writeText(fullWithdrawUrl).then(() => showToast('Đã Copy Link Rút Tiền Ẩn!'));
+    });
+    document.getElementById('btnCopyHistoryLink').addEventListener('click', () => {
+      navigator.clipboard.writeText(fullHistoryUrl).then(() => showToast('Đã Copy Link Lịch Sử Nhiệm Vụ Ẩn!'));
+    });
+
+    function renderAdminAll() {
+      const users = getAllUsers();
+      const tasks = getAllKeyTasks();
+      const withdrawals = getAllWithdrawals();
+      const settings = getSystemSettings();
+
+      // Thống kê
+      const pendingUsers = users.filter(u => u.status === 'pending').length;
+      const approvedTasks = tasks.filter(t => t.moneyStatus === 'approved').length;
+      const pendingWds = withdrawals.filter(w => w.status === 'pending').length;
+
+      document.getElementById('stUsersCount').textContent = `${users.length} (${pendingUsers} chờ)`;
+      document.getElementById('stTasksCount').textContent = String(tasks.length);
+      document.getElementById('stApprovedTasksCount').textContent = String(approvedTasks);
+      document.getElementById('stPendingWithdraws').textContent = String(pendingWds);
+
+      // 1. Render bảng Lịch sử User lấy key hack gì & Duyệt tiền
+      const tbodyTasks = document.getElementById('tbodyAdminTasks');
+      tbodyTasks.innerHTML = '';
+      if (tasks.length === 0) {
+        tbodyTasks.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:24px;">Chưa có User nào lấy Key.</td></tr>`;
+      } else {
+        tasks.forEach(t => {
+          const tr = document.createElement('tr');
+          const visitHtml = t.linkVisited
+            ? `<span class="st-pill approved">✔ Đã Tới Trang Key</span>`
+            : `<span class="st-pill pending">⏳ Đang Vượt Link</span>`;
+
+          let moneyHtml = '';
+          if (t.moneyStatus === 'approved') {
+            moneyHtml = `<span class="st-pill approved">✔ Đã Duyệt Cộng Tiền</span>`;
+          } else if (t.moneyStatus === 'rejected') {
+            moneyHtml = `<span class="st-pill rejected">✖ Từ Chối Tiền</span>`;
+          } else {
+            moneyHtml = `<span class="st-pill pending">⏳ Chờ Duyệt Tiền</span>`;
+          }
+
+          tr.innerHTML = `
+            <td style="font-size:0.78rem;color:#94a3b8;">${formatDateTime(t.createdAt)}</td>
+            <td><strong style="color:#fff;">${t.username}</strong></td>
+            <td>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <img src="${t.gameIcon}?v=hd" style="width:28px;height:28px;border-radius:6px;object-fit:cover;">
+                <strong style="color:#a8f3ee;">${t.gameName}</strong>
+              </div>
+            </td>
+            <td style="font-family:monospace;color:#54e4ff;font-size:0.8rem;">${t.keyString}</td>
+            <td>${visitHtml}</td>
+            <td style="font-weight:700;color:#8ee7c7;">+${formatVND(t.rewardAmount)}</td>
+            <td>${moneyHtml}</td>
+            <td>
+              <button type="button" class="btn-sm ok" data-task-approve="${t.id}">✔ Duyệt Tiền</button>
+              <button type="button" class="btn-sm no" data-task-reject="${t.id}">✖ Từ Chối</button>
+            </td>
+          `;
+
+          tr.querySelector('[data-task-approve]').addEventListener('click', () => {
+            adminUpdateTaskMoneyStatus(t.id, 'approved');
+            renderAdminAll();
+            showToast(`Đã duyệt cộng +${formatVND(t.rewardAmount)} cho "${t.username}"!`);
+          });
+          tr.querySelector('[data-task-reject]').addEventListener('click', () => {
+            adminUpdateTaskMoneyStatus(t.id, 'rejected');
+            renderAdminAll();
+            showToast(`Đã từ chối cộng tiền lượt lấy key của "${t.username}".`, 'error');
+          });
+          tbodyTasks.appendChild(tr);
+        });
+      }
+
+      // 2. Render bảng Quản lý User (Duyệt tài khoản & Cộng tiền trực tiếp)
+      const tbodyUsers = document.getElementById('tbodyAdminUsers');
+      tbodyUsers.innerHTML = '';
+      users.forEach(u => {
+        const tr = document.createElement('tr');
+        let stHtml = '';
+        if (u.status === 'approved') {
+          stHtml = `<span class="st-pill approved">✔ Đã Duyệt (Được Get Key)</span>`;
+        } else if (u.status === 'banned') {
+          stHtml = `<span class="st-pill rejected">✖ Đã Khoá</span>`;
+        } else {
+          stHtml = `<span class="st-pill pending">⏳ Chờ Admin Duyệt</span>`;
+        }
+
+        tr.innerHTML = `
+          <td><strong style="color:#fff;font-size:0.95rem;">${u.username}</strong></td>
+          <td style="font-family:monospace;color:#94a3b8;">${u.password}</td>
+          <td style="font-size:0.78rem;color:#94a3b8;">${formatDateTime(u.createdAt)}</td>
+          <td>${stHtml}</td>
+          <td><strong style="color:#54e4ff;">${formatVND(u.balance)}</strong></td>
+          <td style="color:#8ee7c7;">${formatVND(u.totalEarned)}</td>
+          <td>
+            <button type="button" class="btn-sm ok" data-u-approve="${u.id}">✔ Duyệt TK</button>
+            <button type="button" class="btn-sm no" data-u-ban="${u.id}">🔒 Khoá TK</button>
+            <button type="button" class="btn-sm money" data-u-addmoney="${u.id}">+ Cộng Tiền</button>
+          </td>
+        `;
+
+        tr.querySelector('[data-u-approve]').addEventListener('click', () => {
+          const all = getAllUsers();
+          const idx = all.findIndex(x => x.id === u.id);
+          if (idx !== -1) {
+            all[idx].status = 'approved';
+            saveAllUsers(all);
+            renderAdminAll();
+            showToast(`Đã duyệt tài khoản "${u.username}"! User đã có thể Get Key.`);
+          }
+        });
+
+        tr.querySelector('[data-u-ban]').addEventListener('click', () => {
+          const all = getAllUsers();
+          const idx = all.findIndex(x => x.id === u.id);
+          if (idx !== -1) {
+            all[idx].status = 'banned';
+            saveAllUsers(all);
+            renderAdminAll();
+            showToast(`Đã khoá tài khoản "${u.username}"!`, 'error');
+          }
+        });
+
+        tr.querySelector('[data-u-addmoney]').addEventListener('click', () => {
+          const rawAmount = prompt(`Nhập số tiền (VNĐ) muốn cộng thêm cho tài khoản "${u.username}" (Nhập số âm để trừ tiền):`, '5000');
+          if (rawAmount === null) return;
+          const val = Number(rawAmount);
+          if (isNaN(val) || val === 0) return;
+          creditUserBalance(u.id, val);
+          renderAdminAll();
+          showToast(`Đã điều chỉnh ${val > 0 ? '+' : ''}${formatVND(val)} cho "${u.username}"!`);
+        });
+
+        tbodyUsers.appendChild(tr);
+      });
+
+      // 3. Render bảng Duyệt lệnh rút tiền ẩn
+      const tbodyWds = document.getElementById('tbodyAdminWithdrawals');
+      tbodyWds.innerHTML = '';
+      if (withdrawals.length === 0) {
+        tbodyWds.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:24px;">Chưa có lệnh rút tiền nào.</td></tr>`;
+      } else {
+        withdrawals.forEach(w => {
+          const tr = document.createElement('tr');
+          let stHtml = '';
+          if (w.status === 'approved') {
+            stHtml = `<span class="st-pill approved">✔ Đã Duyệt Chuyển Khoản</span>`;
+          } else if (w.status === 'rejected') {
+            stHtml = `<span class="st-pill rejected">✖ Đã Từ Chối &amp; Hoàn Tiền</span>`;
+          } else {
+            stHtml = `<span class="st-pill pending">⏳ Chờ Thanh Toán</span>`;
+          }
+
+          tr.innerHTML = `
+            <td style="font-size:0.78rem;color:#94a3b8;">${formatDateTime(w.createdAt)}</td>
+            <td><strong style="color:#fff;">${w.username}</strong></td>
+            <td><strong style="color:#54e4ff;font-size:0.95rem;">${formatVND(w.amount)}</strong></td>
+            <td>${w.bankName}</td>
+            <td><strong>${w.accountNumber}</strong> - ${w.accountHolder}</td>
+            <td>${stHtml}</td>
+            <td>
+              <button type="button" class="btn-sm ok" data-wd-ok="${w.id}">✔ Đã Chuyển</button>
+              <button type="button" class="btn-sm no" data-wd-no="${w.id}">✖ Từ Chối</button>
+            </td>
+          `;
+
+          tr.querySelector('[data-wd-ok]').addEventListener('click', () => {
+            adminUpdateWithdrawalStatus(w.id, 'approved');
+            renderAdminAll();
+            showToast(`Đã xác nhận thanh toán lệnh rút của "${w.username}"!`);
+          });
+
+          tr.querySelector('[data-wd-no]').addEventListener('click', () => {
+            adminUpdateWithdrawalStatus(w.id, 'rejected');
+            renderAdminAll();
+            showToast(`Đã từ chối và hoàn tiền lại ví cho "${w.username}".`, 'error');
+          });
+
+          tbodyWds.appendChild(tr);
+        });
+      }
+
+      // 4. Settings
+      document.getElementById('setRewardPerKey').value = settings.rewardPerKey;
+      document.getElementById('setMinWithdraw').value = settings.minWithdraw || 10000;
+      document.getElementById('setAutoApproveMoney').checked = !!settings.autoApproveTaskMoney;
+    }
+
+    document.getElementById('btnApproveAllPendingTasks').addEventListener('click', () => {
+      const tasks = getAllKeyTasks();
+      let count = 0;
+      tasks.forEach(t => {
+        if (t.moneyStatus === 'pending') {
+          adminUpdateTaskMoneyStatus(t.id, 'approved');
+          count++;
+        }
+      });
+      renderAdminAll();
+      showToast(`Đã duyệt cộng tiền cho ${count} lượt Get Key!`);
+    });
+
+    document.getElementById('btnApproveAllPendingUsers').addEventListener('click', () => {
+      const users = getAllUsers();
+      let count = 0;
+      users.forEach(u => {
+        if (u.status === 'pending') {
+          u.status = 'approved';
+          count++;
+        }
+      });
+      saveAllUsers(users);
+      renderAdminAll();
+      showToast(`Đã duyệt kích hoạt ${count} tài khoản User!`);
+    });
+
+    document.getElementById('admSettingsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const s = {
+        rewardPerKey: Number(document.getElementById('setRewardPerKey').value) || 250,
+        minWithdraw: Number(document.getElementById('setMinWithdraw').value) || 10000,
+        autoApproveTaskMoney: document.getElementById('setAutoApproveMoney').checked
+      };
+      saveSystemSettings(s);
+      showToast('Đã lưu cài đặt mức thưởng & rút tiền!');
+    });
+
+    window.addEventListener('storage', () => {
+      if (isAdminLogged()) renderAdminAll();
+    });
+
+    syncAdminAuth();
+  </script>
+</body>
+</html>

@@ -1,0 +1,867 @@
+/* Giao diện chuẩn từ https://tizimart.site/get-key (Đã bỏ video nền, nhạc, avatar và 3 nút Zalo/Tele/TikTok) */
+:root {
+  --gk-text: #f8fbff;
+  --gk-muted: #d5e0ec;
+  --gk-stroke: rgba(231, 241, 255, 0.25);
+  --gk-panel: rgba(8, 15, 28, 0.42);
+  --gk-cyan: #a8f3ee;
+  --gk-success: #8ee7c7;
+  --gk-danger: #ffb6c4;
+  --dz-bg: #0b0c0e;
+  --dz-panel: #15171b;
+  --dz-border: #2b2f39;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: #0b0c0e;
+  background-image:
+    radial-gradient(circle at 20% 15%, rgba(37, 99, 235, 0.16) 0%, transparent 45%),
+    radial-gradient(circle at 80% 80%, rgba(4, 181, 207, 0.14) 0%, transparent 45%),
+    linear-gradient(180deg, #080b12 0%, #0f172a 100%);
+  color: var(--gk-text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 32px 16px 64px;
+  line-height: 1.5;
+}
+
+#tab-getkey {
+  width: 100%;
+  color: var(--gk-text);
+  padding-bottom: 32px;
+  position: relative;
+}
+
+#tab-getkey .tizi-getkey-container {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 720px);
+  margin-inline: auto;
+}
+
+#tab-getkey .page-header {
+  position: relative;
+  margin-bottom: 24px;
+  text-align: center;
+}
+
+#tab-getkey h1 {
+  margin: 0 0 14px;
+  font-size: clamp(1.85rem, 4.2vw, 2.75rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+  text-align: center;
+  color: #f8fbff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+}
+
+#tab-getkey h1 span {
+  color: var(--gk-cyan);
+}
+
+/* Thanh công cụ quản lý nhanh Thêm Game & API */
+.admin-quick-bar {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.admin-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(168, 243, 238, 0.35);
+  background: rgba(15, 23, 42, 0.75);
+  color: #e6eefb;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.admin-chip-btn:hover {
+  background: rgba(37, 99, 235, 0.35);
+  border-color: var(--gk-cyan);
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+/* Khung Get Key Panel chuẩn TiziMart */
+#tab-getkey .key-shell {
+  width: min(100%, 540px);
+  margin-inline: auto;
+}
+
+#tab-getkey .key-panel {
+  padding: clamp(20px, 5vw, 30px);
+  border: 1px solid rgba(231, 241, 255, 0.32);
+  border-radius: 22px;
+  background: rgba(13, 22, 39, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 38px rgba(0, 0, 0, 0.45);
+}
+
+#tab-getkey .key-panel h2 {
+  text-align: center;
+  font-size: 1.5rem;
+  font-weight: 800;
+  margin: 0;
+  color: #f8fbff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+}
+
+#tab-getkey .key-subtitle {
+  text-align: center;
+  font-size: 0.875rem;
+  margin: 6px 0 20px;
+  color: var(--gk-muted);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75);
+}
+
+#tab-getkey .get-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #dbe5f6;
+  font-size: 0.875rem;
+  font-weight: 650;
+  margin: 0 0 7px;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75);
+}
+
+#tab-getkey .label-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  color: #fff;
+}
+
+#tab-getkey .get-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  border: 1px solid rgba(220, 232, 248, 0.42);
+  border-radius: 12px;
+  background: rgba(8, 15, 28, 0.55);
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+#tab-getkey .get-field > span.field-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  flex: none;
+  align-self: stretch;
+  border-right: 1px solid rgba(220, 232, 248, 0.18);
+  color: #fff;
+}
+
+#tab-getkey .get-field select,
+#tab-getkey .get-field output,
+#tab-getkey .custom-select-trigger,
+#tab-getkey .get-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  color: #f6f8ff;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 650;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  outline: none;
+}
+
+#tab-getkey .get-field.has-custom-select select,
+#tab-getkey .get-field.has-custom-select select:disabled {
+  position: absolute;
+  inset: 0;
+  opacity: 0 !important;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+}
+
+#tab-getkey .custom-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 46px;
+  cursor: pointer;
+  outline: none;
+}
+
+.trigger-game-content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.trigger-game-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  flex-shrink: 0;
+}
+
+.trigger-chevron {
+  color: #94a3b8;
+  font-size: 0.8rem;
+  margin-left: 8px;
+  transition: transform 0.2s;
+}
+
+#tab-getkey .get-field.is-open {
+  z-index: 20;
+  border-color: rgba(168, 243, 238, 0.85);
+}
+
+#tab-getkey .get-field.is-open .trigger-chevron {
+  transform: rotate(180deg);
+}
+
+/* Custom Dropdown Menu có ảnh nhỏ từng game */
+#tab-getkey .custom-select-menu {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid rgba(220, 232, 248, 0.35);
+  border-radius: 12px;
+  background: #161b26;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#tab-getkey .custom-select-menu[hidden] {
+  display: none !important;
+}
+
+#tab-getkey .custom-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 9px;
+  background: #222734;
+  color: #f6f8ff;
+  font: inherit;
+  font-size: 0.93rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.option-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.option-game-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  flex-shrink: 0;
+  background: #0f172a;
+}
+
+.option-meta-badge {
+  font-size: 0.73rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  flex-shrink: 0;
+}
+
+#tab-getkey .custom-select-option:hover,
+#tab-getkey .custom-select-option:focus-visible {
+  background: rgba(168, 243, 238, 0.18);
+  border-color: rgba(168, 243, 238, 0.45);
+  color: #fff;
+  outline: none;
+}
+
+#tab-getkey .custom-select-option.is-selected {
+  background: linear-gradient(110deg, #2563eb, #04b5cf);
+  border-color: rgba(168, 243, 238, 0.6);
+  color: #fff;
+}
+
+#tab-getkey .get-output-field output {
+  color: #54e4ff;
+}
+
+#tab-getkey .get-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+
+#tab-getkey .get-grid > div {
+  min-width: 0;
+}
+
+#tab-getkey .get-guide {
+  display: flex;
+  gap: 10px;
+  background: rgba(7, 14, 30, 0.42);
+  border: 1px solid rgba(220, 232, 248, 0.24);
+  border-radius: 13px;
+  padding: 16px;
+  margin-top: 18px;
+  font-size: 0.875rem;
+  color: #e6eefb;
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.75);
+}
+
+#tab-getkey .get-guide strong {
+  color: #fff;
+}
+
+#tab-getkey .get-guide-icon {
+  flex: 0 0 21px;
+  height: 21px;
+  border-radius: 50%;
+  text-align: center;
+  font-weight: 900;
+  background: #ffc426;
+  color: #172030;
+  line-height: 21px;
+  font-size: 12px;
+}
+
+#tab-getkey .get-guide ol {
+  margin: 4px 0 0;
+  padding-left: 19px;
+  list-style: decimal;
+}
+
+#tab-getkey .get-guide ol li {
+  margin-bottom: 3px;
+}
+
+#tab-getkey .primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  margin-top: 22px;
+  padding: 12px;
+  border-radius: 13px;
+  background: linear-gradient(110deg, #2563eb, #04b5cf);
+  border: 0;
+  color: #fff;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 750;
+  cursor: pointer;
+  transition: filter 0.2s, transform 0.2s;
+}
+
+#tab-getkey .primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+#tab-getkey .primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+#tab-getkey .action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 1px solid var(--gk-stroke);
+  border-radius: 10px;
+  background: rgba(180, 216, 244, 0.1);
+  color: #f8fbff;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.15s;
+}
+
+#tab-getkey .action:hover:not(:disabled) {
+  background: rgba(180, 216, 244, 0.2);
+}
+
+#tab-getkey .key-message {
+  margin: 12px 0 0;
+  color: var(--gk-muted);
+  text-align: center;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+#tab-getkey .announcement-banner {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 196, 38, 0.55);
+  border-radius: 11px;
+  background: rgba(45, 32, 8, 0.42);
+  color: #ffe699;
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Danh sách thẻ Game chọn nhanh bằng 1 chạm có ảnh nhỏ */
+.quick-games-section {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(231, 241, 255, 0.15);
+}
+
+.quick-games-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  font-size: 0.82rem;
+  color: var(--gk-muted);
+  font-weight: 600;
+}
+
+.quick-games-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 250px;
+  overflow-y: auto;
+  padding-right: 3px;
+}
+
+@media (max-width: 480px) {
+  .quick-games-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.quick-game-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 11px;
+  border: 1px solid rgba(220, 232, 248, 0.22);
+  background: rgba(15, 25, 45, 0.65);
+  color: #f8fbff;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  text-align: left;
+}
+
+.quick-game-pill:hover {
+  border-color: rgba(168, 243, 238, 0.6);
+  background: rgba(37, 99, 235, 0.25);
+}
+
+.quick-game-pill.is-active {
+  background: linear-gradient(110deg, rgba(37, 99, 235, 0.85), rgba(4, 181, 207, 0.85));
+  border-color: #a8f3ee;
+  box-shadow: 0 4px 14px rgba(4, 181, 207, 0.3);
+}
+
+.quick-pill-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.quick-pill-left img {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  flex-shrink: 0;
+}
+
+.quick-pill-left span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn-del-pill {
+  background: rgba(244, 63, 94, 0.22);
+  border: 1px solid rgba(251, 113, 133, 0.45);
+  color: #fda4af;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.edit-mode .btn-del-pill {
+  display: inline-flex;
+}
+
+.btn-del-pill:hover {
+  background: #e11d48;
+  color: #fff;
+}
+
+/* Popup Phiên Token & Nhận Key chuẩn TiziMart */
+#tab-getkey .tizi-gk-popup-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(4, 7, 16, 0.78);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+#tab-getkey .tizi-gk-popup-overlay[hidden] {
+  display: none !important;
+}
+
+#tab-getkey .tizi-gk-popup-card {
+  position: relative;
+  width: min(100%, 485px);
+  max-height: 92dvh;
+  overflow-y: auto;
+  padding: 22px;
+  border-radius: 20px;
+  border: 1px solid rgba(84, 228, 255, 0.42);
+  background: rgba(11, 18, 34, 0.96);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  animation: tiziGkPopIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes tiziGkPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+#tab-getkey .tizi-gk-popup-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  font-size: 20px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+#tab-getkey .tizi-gk-popup-close:hover {
+  background: rgba(244, 63, 94, 0.24);
+  border-color: rgba(251, 113, 133, 0.6);
+  color: #fff;
+}
+
+#tab-getkey .token-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-bottom: 14px;
+  padding-right: 42px;
+  min-height: 32px;
+}
+
+#tab-getkey .token-id-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: #dbe5f6;
+}
+
+#tab-getkey .token-id-wrap code {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(84, 228, 255, 0.15);
+  border: 1px solid rgba(84, 228, 255, 0.35);
+  color: #54e4ff;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+#tab-getkey .token-ttl-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 182, 196, 0.16);
+  border: 1px solid rgba(255, 182, 196, 0.42);
+  color: #ffd2db;
+  font-size: 0.8rem;
+}
+
+#tab-getkey .token-ttl-badge strong {
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+#tab-getkey .token-progress-wrap {
+  margin-bottom: 10px;
+}
+
+#tab-getkey .token-progress-info {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: #e6eefb;
+  margin-bottom: 6px;
+}
+
+#tab-getkey .token-progress-bar {
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+#tab-getkey .token-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563eb, #04b5cf, #54e4ff);
+  transition: width 0.3s ease;
+}
+
+#tab-getkey .token-warning {
+  margin: 10px 0 12px;
+  font-size: 0.79rem;
+  color: #ffe3af;
+  line-height: 1.45;
+}
+
+#tab-getkey .token-actions {
+  display: grid;
+  gap: 8px;
+}
+
+#tab-getkey .token-step-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  color: #fff !important;
+  font-weight: 700;
+  font-size: 0.92rem;
+  text-decoration: none;
+  margin-top: 0 !important;
+  background: linear-gradient(110deg, #059669, #04b5cf) !important;
+  border: 0 !important;
+  cursor: pointer;
+}
+
+#tab-getkey .token-cancel-btn {
+  width: 100%;
+  font-size: 0.83rem;
+}
+
+.url-preview-box {
+  background: rgba(4, 9, 20, 0.85);
+  border: 1px solid rgba(84, 228, 255, 0.25);
+  border-radius: 10px;
+  padding: 9px 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.74rem;
+  color: #94a3b8;
+  word-break: break-all;
+  margin-bottom: 10px;
+}
+
+.url-preview-box strong {
+  color: #54e4ff;
+}
+
+/* Vault / Trang Đích Nhận Key chuẩn TiziMart */
+.claimed-key-vault {
+  border: 1.5px solid rgba(142, 231, 199, 0.65);
+  background: rgba(7, 22, 34, 0.82);
+  border-radius: 16px;
+  padding: 20px;
+  margin-top: 12px;
+}
+
+.vault-code-box {
+  border: 1.5px dashed #54e4ff;
+  background: rgba(4, 12, 24, 0.9);
+  border-radius: 13px;
+  padding: 16px;
+  margin: 14px 0;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: clamp(1rem, 3.2vw, 1.3rem);
+  font-weight: 800;
+  color: #54e4ff;
+  letter-spacing: 0.8px;
+  word-break: break-all;
+  box-shadow: 0 0 24px rgba(84, 228, 255, 0.18);
+}
+
+/* Toast Notification chuẩn TiziMart */
+#toastContainer {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 360px;
+  width: calc(100% - 32px);
+  pointer-events: none;
+}
+
+.tizi-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 700;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+  transition: all 0.3s ease;
+}
+
+.tizi-toast.success {
+  background: linear-gradient(90deg, #059669, #0d9488);
+}
+
+.tizi-toast.error {
+  background: linear-gradient(90deg, #e11d48, #db2777);
+}
+
+/* Form trong Popup Thêm Game & Cấu hình API */
+.form-group {
+  margin-bottom: 14px;
+}
+
+.form-group label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: #dbe5f6;
+  margin-bottom: 6px;
+}
+
+.form-input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(220, 232, 248, 0.35);
+  background: rgba(6, 11, 23, 0.85);
+  color: #f8fbff;
+  font: inherit;
+  font-size: 0.9rem;
+  outline: none;
+}
+
+.form-input:focus {
+  border-color: #54e4ff;
+}
+
+.preset-icons-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.preset-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  overflow: hidden;
+  padding: 0;
+  cursor: pointer;
+  background: #1e293b;
+}
+
+.preset-btn.active,
+.preset-btn:hover {
+  border-color: #54e4ff;
+}
+
+.preset-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
