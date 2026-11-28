@@ -57,12 +57,13 @@ const GAMES_LIST = [
 ];
 
 // ============================================================================
-// CLOUD REALTIME DATABASE + LOCAL CACHE (ĐỒNG BỘ GIỮA MỌI THIẾT BỊ & TRÌNH DUYỆT)
+// CLOUD REALTIME DATABASE KHÔNG GIỚI HẠN (textdb.dev) + SMART MERGE CHỐNG MẤT TÀI KHOẢN MỚI
 // ============================================================================
-const CLOUD_DB_URL = 'https://api.restful-api.dev/objects/ff808181a09d98f701a2200e1d8d6b39';
+const CLOUD_DB_URL = 'https://textdb.dev/api/data/webkey_cheat_gtraffic_v1';
 
 const DB_KEYS = {
   USERS: 'gk_system_users_v1',
+  DELETED_USERS: 'gk_system_deleted_users_v1',
   CURRENT_USER: 'gk_system_current_user_v1',
   CURRENT_USERNAME: 'gk_system_current_username_v1',
   TASKS: 'gk_system_key_tasks_v1',
@@ -74,20 +75,39 @@ const DB_KEYS = {
 let __isSyncingDb = false;
 let __lastPushTime = 0;
 
-// Gộp (merge) thông minh dữ liệu giữa máy hiện tại và Cloud Database để không bao giờ bị mất tài khoản mới đăng ký hoặc mất trạng thái Admin vừa duyệt
-function mergeUsersList(localUsers, remoteUsers) {
+function getDeletedUserIds() {
+  try {
+    const raw = localStorage.getItem(DB_KEYS.DELETED_USERS);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveDeletedUserIds(ids) {
+  localStorage.setItem(DB_KEYS.DELETED_USERS, JSON.stringify(ids));
+}
+
+// Gộp (merge) thông minh danh sách User giữa máy hiện tại và Cloud Database:
+// - Không bao giờ làm mất tài khoản vừa mới đăng ký ở bất kỳ máy nào!
+// - Giữ nguyên trạng thái Admin vừa duyệt (approved/banned) và số dư mới nhất (theo updatedAt)!
+// - Lọc bỏ những tài khoản đã bị Admin bấm "Xoá TK" (deletedIds)!
+function mergeUsersSmart(localUsers, remoteUsers, deletedIds = []) {
+  const delSet = new Set(Array.isArray(deletedIds) ? deletedIds : []);
   const map = new Map();
+
   (Array.isArray(remoteUsers) ? remoteUsers : []).forEach(u => {
-    if (u && u.username) map.set(u.username.toLowerCase(), { ...u });
+    if (!u || !u.username || delSet.has(u.id) || delSet.has(u.username.toLowerCase())) return;
+    map.set(u.username.toLowerCase(), { ...u });
   });
+
   (Array.isArray(localUsers) ? localUsers : []).forEach(u => {
-    if (!u || !u.username) return;
+    if (!u || !u.username || delSet.has(u.id) || delSet.has(u.username.toLowerCase())) return;
     const key = u.username.toLowerCase();
     const existing = map.get(key);
     if (!existing) {
       map.set(key, { ...u });
     } else {
-      // Ưu tiên bản ghi có updatedAt mới hơn
       const localTime = Number(u.updatedAt || u.createdAt || 0);
       const remoteTime = Number(existing.updatedAt || existing.createdAt || 0);
       if (localTime > remoteTime) {
@@ -95,28 +115,49 @@ function mergeUsersList(localUsers, remoteUsers) {
       }
     }
   });
-  return Array.from(map.values());
+
+  return Array.from(map.values()).sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+}
+
+function mergeArrayByIdSmart(localArr, remoteArr) {
+  const map = new Map();
+  (Array.isArray(remoteArr) ? remoteArr : []).forEach(item => {
+    if (item && item.id) map.set(item.id, { ...item });
+  });
+  (Array.isArray(localArr) ? localArr : []).forEach(item => {
+    if (!item || !item.id) return;
+    const existing = map.get(item.id);
+    if (!existing) {
+      map.set(item.id, { ...item });
+    } else {
+      const lTime = Number(item.updatedAt || item.completedAt || item.createdAt || 0);
+      const rTime = Number(existing.updatedAt || existing.completedAt || existing.createdAt || 0);
+      if (lTime > rTime) {
+        map.set(item.id, { ...existing, ...item });
+      }
+    }
+  });
+  return Array.from(map.values()).sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
 }
 
 async function pullRemoteDatabase(forceOverwriteFromRemote = false) {
   if (__isSyncingDb) return false;
-  // Nếu vừa mới bấm nút lưu trên máy này trong vòng 600ms thì đợi push xong
   if (!forceOverwriteFromRemote && Date.now() - __lastPushTime < 600) return false;
   __isSyncingDb = true;
   try {
     let remote = null;
-    // 1. Ưu tiên đọc từ Cloud Database toàn cầu (hoạt động trên cả Vercel, điện thoại, ẩn danh, máy khác)
+    // 1. Đọc từ Cloud Database textdb.dev (Không giới hạn số request/ngày, CORS *)
     try {
       const rCloud = await fetch(CLOUD_DB_URL + '?t=' + Date.now(), { cache: 'no-store' });
       if (rCloud.ok) {
-        const jCloud = await rCloud.json();
-        if (jCloud && jCloud.data && typeof jCloud.data === 'object') {
-          remote = jCloud.data;
+        const text = await rCloud.text();
+        if (text && text.trim().startsWith('{')) {
+          remote = JSON.parse(text);
         }
       }
     } catch (e) {}
 
-    // 2. Nếu chạy local server.py mà offline thì fallback sang /api/db
+    // 2. Fallback sang /api/db nếu chạy offline trên local
     if (!remote) {
       try {
         const rLocal = await fetch('/api/db?t=' + Date.now(), { cache: 'no-store' });
@@ -128,23 +169,35 @@ async function pullRemoteDatabase(forceOverwriteFromRemote = false) {
 
     if (!remote || typeof remote !== 'object') return false;
 
+    const mergedDeleted = Array.from(new Set([
+      ...getDeletedUserIds(),
+      ...(Array.isArray(remote.deletedUserIds) ? remote.deletedUserIds : [])
+    ]));
+    saveDeletedUserIds(mergedDeleted);
+
     let changed = false;
     if (Array.isArray(remote.users)) {
-      const nextStr = JSON.stringify(remote.users);
+      const localU = getAllUsers();
+      const mergedU = mergeUsersSmart(localU, remote.users, mergedDeleted);
+      const nextStr = JSON.stringify(mergedU);
       if (localStorage.getItem(DB_KEYS.USERS) !== nextStr) {
         localStorage.setItem(DB_KEYS.USERS, nextStr);
         changed = true;
       }
     }
     if (Array.isArray(remote.tasks)) {
-      const nextStr = JSON.stringify(remote.tasks);
+      const localT = getAllKeyTasks();
+      const mergedT = mergeArrayByIdSmart(localT, remote.tasks);
+      const nextStr = JSON.stringify(mergedT);
       if (localStorage.getItem(DB_KEYS.TASKS) !== nextStr) {
         localStorage.setItem(DB_KEYS.TASKS, nextStr);
         changed = true;
       }
     }
     if (Array.isArray(remote.withdrawals)) {
-      const nextStr = JSON.stringify(remote.withdrawals);
+      const localW = getAllWithdrawals();
+      const mergedW = mergeArrayByIdSmart(localW, remote.withdrawals);
+      const nextStr = JSON.stringify(mergedW);
       if (localStorage.getItem(DB_KEYS.WITHDRAWALS) !== nextStr) {
         localStorage.setItem(DB_KEYS.WITHDRAWALS, nextStr);
         changed = true;
@@ -172,23 +225,54 @@ async function pullRemoteDatabase(forceOverwriteFromRemote = false) {
 
 async function pushRemoteDatabase() {
   __lastPushTime = Date.now();
+  // Trước khi đẩy lên Cloud, kéo bản mới nhất trên Cloud về gộp chung để không bao giờ ghi đè làm mất tài khoản người khác vừa đăng ký!
+  let remote = null;
+  try {
+    const rCloud = await fetch(CLOUD_DB_URL + '?t=' + Date.now(), { cache: 'no-store' });
+    if (rCloud.ok) {
+      const text = await rCloud.text();
+      if (text && text.trim().startsWith('{')) {
+        remote = JSON.parse(text);
+      }
+    }
+  } catch (e) {}
+
+  const mergedDeleted = Array.from(new Set([
+    ...getDeletedUserIds(),
+    ...(remote && Array.isArray(remote.deletedUserIds) ? remote.deletedUserIds : [])
+  ]));
+  saveDeletedUserIds(mergedDeleted);
+
+  const mergedUsers = remote && Array.isArray(remote.users)
+    ? mergeUsersSmart(getAllUsers(), remote.users, mergedDeleted)
+    : getAllUsers().filter(u => !mergedDeleted.includes(u.id) && !mergedDeleted.includes((u.username || '').toLowerCase()));
+  localStorage.setItem(DB_KEYS.USERS, JSON.stringify(mergedUsers));
+
+  const mergedTasks = remote && Array.isArray(remote.tasks)
+    ? mergeArrayByIdSmart(getAllKeyTasks(), remote.tasks)
+    : getAllKeyTasks();
+  localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(mergedTasks));
+
+  const mergedWithdrawals = remote && Array.isArray(remote.withdrawals)
+    ? mergeArrayByIdSmart(getAllWithdrawals(), remote.withdrawals)
+    : getAllWithdrawals();
+  localStorage.setItem(DB_KEYS.WITHDRAWALS, JSON.stringify(mergedWithdrawals));
+
   const dataPayload = {
-    users: getAllUsers(),
-    tasks: getAllKeyTasks(),
-    withdrawals: getAllWithdrawals(),
+    users: mergedUsers,
+    deletedUserIds: mergedDeleted,
+    tasks: mergedTasks,
+    withdrawals: mergedWithdrawals,
     settings: getSystemSettings(),
     updatedAt: Date.now()
   };
 
-  // 1. Lưu lên Cloud Database toàn cầu
+  // 1. Lưu lên Cloud Database textdb.dev (text/plain không cần preflight OPTIONS nên cực nhanh và không bao giờ lỗi CORS)
   try {
     await fetch(CLOUD_DB_URL, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: 'webkey_db_v1',
-        data: dataPayload
-      })
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(dataPayload)
     });
   } catch (e) {}
 
@@ -322,6 +406,10 @@ function registerUser(username, password) {
   if (!cleanPass || cleanPass.length < 3) {
     return { ok: false, message: 'Mật khẩu phải từ 3 ký tự trở lên!' };
   }
+  // Nếu tài khoản từng bị xoá trước đây và nay đăng ký lại thì gỡ khỏi danh sách deletedUserIds
+  const delIds = getDeletedUserIds().filter(id => id !== cleanUser);
+  saveDeletedUserIds(delIds);
+
   const users = getAllUsers();
   if (users.some(u => u.username.toLowerCase() === cleanUser)) {
     return { ok: false, message: 'Tên tài khoản này đã tồn tại!' };
@@ -361,11 +449,16 @@ function logoutUser() {
   localStorage.removeItem(DB_KEYS.CURRENT_USERNAME);
 }
 
-// Xoá vĩnh viễn tài khoản của member khỏi hệ thống
+// Xoá vĩnh viễn tài khoản của member khỏi hệ thống (Lưu cả vào danh sách deletedUserIds để không bị phục hồi khi merge Cloud DB)
 function adminDeleteUser(userId) {
   const users = getAllUsers();
   const target = users.find(u => u.id === userId);
   if (!target) return { ok: false, message: 'Không tìm thấy tài khoản!' };
+
+  const delIds = getDeletedUserIds();
+  if (!delIds.includes(target.id)) delIds.push(target.id);
+  if (!delIds.includes(target.username.toLowerCase())) delIds.push(target.username.toLowerCase());
+  saveDeletedUserIds(delIds);
 
   const remainingUsers = users.filter(u => u.id !== userId);
   saveAllUsers(remainingUsers);
@@ -373,6 +466,7 @@ function adminDeleteUser(userId) {
   // Nếu tài khoản đang đăng nhập ở trình duyệt này bị xoá thì đăng xuất luôn
   if (localStorage.getItem(DB_KEYS.CURRENT_USER) === userId) {
     localStorage.removeItem(DB_KEYS.CURRENT_USER);
+    localStorage.removeItem(DB_KEYS.CURRENT_USERNAME);
   }
   return { ok: true, username: target.username };
 }
@@ -940,6 +1034,7 @@ function creditUserBalance(userId, amountDelta) {
   if (delta > 0) {
     users[uIdx].totalEarned = (Number(users[uIdx].totalEarned) || 0) + delta;
   }
+  users[uIdx].updatedAt = Date.now();
   saveAllUsers(users);
   return true;
 }
