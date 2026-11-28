@@ -23,20 +23,29 @@
             <!-- THANH THÔNG TIN TÀI KHOẢN USER (Khi đã đăng nhập) -->
             <div id="userInfoBar" hidden style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:14px;background:rgba(6,13,26,0.75);border:1px solid rgba(168,243,238,0.28);margin-bottom:18px;">
               <div style="display:flex;align-items:center;gap:10px;">
-                <div style="width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#2563eb,#04b5cf);display:grid;place-items:center;font-weight:800;color:#fff;" id="userAvatarChar">U</div>
+                <div style="width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#2563eb,#04b5cf);display:grid;place-items:center;font-weight:800;color:#fff;flex-shrink:0;" id="userAvatarChar">U</div>
                 <div>
                   <div style="display:flex;align-items:center;gap:6px;">
                     <strong id="userDisplayName" style="font-size:0.95rem;color:#fff;">username</strong>
                     <span id="userStatusBadge" style="font-size:0.7rem;padding:2px 8px;border-radius:999px;font-weight:700;">Chờ Duyệt</span>
                   </div>
-                  <div style="font-size:0.78rem;color:#94a3b8;">
+                  <div style="font-size:0.78rem;color:#94a3b8;margin-top:1px;">
                     Số Dư Ví: <strong id="userBalanceText" style="color:#54e4ff;">0 đ</strong>
+                  </div>
+                  <div style="font-size:0.75rem;color:#94a3b8;margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span>🌐 IP: <code id="userIpText" style="color:#a8f3ee;font-weight:700;">Đang kiểm tra...</code></span>
+                    <span id="userIpQuotaBadge" style="font-size:0.7rem;padding:1px 7px;border-radius:999px;background:rgba(16,185,129,0.16);color:#8ee7c7;border:1px solid rgba(142,231,199,0.4);font-weight:700;">0/2 lượt hôm nay</span>
                   </div>
                 </div>
               </div>
-              <button type="button" id="btnLogoutUser" class="action" style="min-height:34px;padding:6px 12px;font-size:0.78rem;">
-                Đăng Xuất
-              </button>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button type="button" id="btnRecheckIpUser" class="action" style="min-height:32px;padding:5px 10px;font-size:0.75rem;" title="Kiểm tra lại IP mới sau khi bật/tắt 4G">
+                  🔄 Check IP
+                </button>
+                <button type="button" id="btnLogoutUser" class="action" style="min-height:32px;padding:5px 10px;font-size:0.75rem;">
+                  Đăng Xuất
+                </button>
+              </div>
             </div>
 
             <!-- MÀN HÌNH 1: ĐĂNG NHẬP / ĐĂNG KÝ TÀI KHOẢN (Khi chưa đăng nhập) -->
@@ -259,6 +268,7 @@
       document.getElementById('userAvatarChar').textContent = user.username.charAt(0).toUpperCase();
       document.getElementById('userDisplayName').textContent = user.username;
       document.getElementById('userBalanceText').textContent = formatVND(user.balance);
+      updateUserIpDisplayBar(user);
 
       const badge = document.getElementById('userStatusBadge');
       if (user.status === 'approved') {
@@ -448,10 +458,53 @@
 
     let currentActiveTaskId = '';
 
-    // Khởi động Check IP tốc độ cao ngay khi vào trang
+    // Khởi động Check IP tốc độ cao ngay khi vào trang và hiển thị ngay dưới Số Dư Ví
     let clientFastIp = '';
-    detectClientIpFast().then(info => {
-      if (info && info.ip) clientFastIp = info.ip;
+
+    function updateUserIpDisplayBar(userObj) {
+      const ipTextEl = document.getElementById('userIpText');
+      const quotaBadgeEl = document.getElementById('userIpQuotaBadge');
+      if (!ipTextEl || !quotaBadgeEl) return;
+
+      ipTextEl.textContent = clientFastIp || 'Đang lấy IP...';
+      const u = userObj || getCurrentUser();
+      const quota = checkIpQuotaBeforeGetKey(clientFastIp, u ? u.id : '');
+      if (quota.usedCount >= quota.maxDailyViews) {
+        quotaBadgeEl.textContent = `❌ ${quota.usedCount}/${quota.maxDailyViews} lượt (Hết lượt IP này - Hãy đổi 4G/IP)`;
+        quotaBadgeEl.style.background = 'rgba(244,63,94,0.2)';
+        quotaBadgeEl.style.color = '#ffb6c4';
+        quotaBadgeEl.style.borderColor = 'rgba(255,182,196,0.5)';
+      } else {
+        quotaBadgeEl.textContent = `✔ Đã vượt ${quota.usedCount}/${quota.maxDailyViews} lượt (Còn ${quota.maxDailyViews - quota.usedCount} lượt)`;
+        quotaBadgeEl.style.background = 'rgba(16,185,129,0.16)';
+        quotaBadgeEl.style.color = '#8ee7c7';
+        quotaBadgeEl.style.borderColor = 'rgba(142,231,199,0.4)';
+      }
+    }
+
+    async function refreshClientIpNow(showNotification = false) {
+      __cachedClientIpInfo = null; // Xoá cache IP cũ để lấy IP mới nhất khi User vừa bật/tắt máy bay 4G
+      const ipTextEl = document.getElementById('userIpText');
+      if (ipTextEl) ipTextEl.textContent = 'Đang check...';
+      const info = await detectClientIpFast();
+      if (info && info.ip) {
+        clientFastIp = info.ip;
+      }
+      updateUserIpDisplayBar();
+      if (showNotification) {
+        const quota = checkIpQuotaBeforeGetKey(clientFastIp, '');
+        if (quota.usedCount >= quota.maxDailyViews) {
+          showToast(`IP hiện tại (${clientFastIp}) đã hết lượt (${quota.usedCount}/${quota.maxDailyViews})! Hãy bật/tắt chế độ máy bay để đổi IP mới.`, 'error');
+        } else {
+          showToast(`IP hợp lệ: ${clientFastIp} — Còn ${quota.maxDailyViews - quota.usedCount}/${quota.maxDailyViews} lượt Get Key!`);
+        }
+      }
+    }
+
+    refreshClientIpNow(false);
+
+    document.getElementById('btnRecheckIpUser').addEventListener('click', () => {
+      refreshClientIpNow(true);
     });
 
     // Bấm Get Key -> Check IP tốc độ cao (Nếu phát hiện IP cũ vượt lần thứ 3 trong ngày -> CHẶN NGAY KHÔNG CHO GET KEY!)
