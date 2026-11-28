@@ -207,10 +207,7 @@
                 Key: ${t.keyString}
               </div>
               <div style="font-size:0.74rem;color:#94a3b8;margin-top:3px;">
-                Thời gian tạo: ${formatDateTime(t.createdAt)} | Thời gian vượt: <strong>${t.viewDurationSec ? t.viewDurationSec + ' giây' : 'Chưa hoàn tất'}</strong>
-              </div>
-              <div style="font-size:0.75rem;margin-top:3px;color:${t.isPaidViewByThirdParty ? '#8ee7c7' : '#ffe699'};">
-                🔍 Check View Bên Thứ 3: ${t.viewCheckResult || 'Đang chờ vượt link...'}
+                Thời gian tạo: ${formatDateTime(t.createdAt)} | Token: ${t.tokenShort} ${t.userIp ? `| IP: ${t.userIp}` : ''}
               </div>
             </div>
           </div>

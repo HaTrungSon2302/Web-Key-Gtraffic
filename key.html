@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Nhận Key - Get Key Panel</title>
+  <title>Nhận Key Thành Công - Get Key Panel</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -19,8 +19,8 @@
 
         <section class="shell key-shell" aria-label="Kết Quả Nhận Key">
           <div class="form-side key-panel">
-            <h2 id="resultHeading" style="color: #8ee7c7;">⏳ Đang Kiểm Tra Lượt Vượt Link...</h2>
-            <p class="key-subtitle" id="resultSubtitle">Hệ thống đang xác thực lượt vượt link của bạn.</p>
+            <h2 style="color: #8ee7c7;">🎉 Nhận Key Thành Công</h2>
+            <p class="key-subtitle">Bạn Đã Hoàn Thành Vượt Link. Sao Chép Mã Key Bên Dưới Để Sử Dụng.</p>
 
             <!-- Thông tin Game kèm ảnh logo HD -->
             <div style="display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;background:rgba(8,15,28,0.6);border:1px solid rgba(168,243,238,0.35);margin-bottom:16px;">
@@ -35,10 +35,12 @@
               </div>
             </div>
 
-            <!-- HỘP 1: HIỆN KEY (Chỉ hiện khi lượt vượt link ĐƯỢC TÍNH TIỀN) -->
-            <div class="claimed-key-vault" id="validKeyVaultBox" hidden>
+            <!-- Hộp hiển thị Key -->
+            <div class="claimed-key-vault">
               <div style="font-size:0.82rem;color:#dbe5f6;text-align:center;font-weight:650;">MÃ KEY VIP CỦA BẠN:</div>
-              <div class="vault-code-box" id="finalKeyText"></div>
+              <div class="vault-code-box" id="finalKeyText">
+                Keygamevipfree-FASDFW-SADSC
+              </div>
 
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;">
                 <button type="button" class="primary" id="btnCopyKey" style="margin-top:0;min-height:46px;">
@@ -55,20 +57,6 @@
                 </a>
               </div>
             </div>
-
-            <!-- HỘP 2: KHÔNG HIỆN KEY (Khi lượt vượt link KHÔNG ĐƯỢC TÍNH TIỀN) -->
-            <div id="invalidKeyBlockedBox" hidden style="padding:20px;border-radius:16px;background:rgba(244,63,94,0.14);border:1.5px solid rgba(255,182,196,0.45);text-align:center;">
-              <div style="font-size:2.2rem;margin-bottom:6px;">❌</div>
-              <strong style="font-size:1.05rem;color:#ffb6c4;display:block;margin-bottom:6px;">
-                Lượt Vượt Link Không Hợp Lệ — Không Thể Nhận Key!
-              </strong>
-              <p id="blockedReasonText" style="font-size:0.84rem;color:#ffe3af;line-height:1.5;margin-bottom:16px;">
-                Bạn chưa vượt qua liên kết rút gọn hoặc lượt vượt link không hợp lệ.
-              </p>
-              <a href="index.html" class="primary" style="margin-top:0;text-decoration:none;">
-                🔄 Quay Lại Vượt Link Lại Từ Đầu
-              </a>
-            </div>
           </div>
         </section>
       </div>
@@ -83,8 +71,7 @@
     const gameIdParam = params.get('gameId');
     const gameNameParam = params.get('game');
     const taskIdParam = params.get('taskId');
-    const sigParam = params.get('sig');
-    const keyParam = params.get('key');
+    let keyParam = params.get('key');
 
     const matchedGame = GAMES_LIST.find(g => g.id === gameIdParam) ||
                         GAMES_LIST.find(g => g.name.toLowerCase() === (gameNameParam || '').toLowerCase()) ||
@@ -94,82 +81,29 @@
     const hours = params.get('hours') || (matchedGame ? matchedGame.hours : 24);
     const devices = params.get('devices') || (matchedGame ? matchedGame.devices : 1);
 
+    if (!keyParam || !keyParam.trim()) {
+      keyParam = generateRandomVipKey();
+    }
+
     document.getElementById('destGameIcon').src = (matchedGame ? matchedGame.icon : 'icons/free-fire.png') + '?v=hd';
     document.getElementById('destGameName').textContent = displayGameName;
     document.getElementById('destDuration').textContent = formatDurationText(hours);
     document.getElementById('destDevices').textContent = `${devices} Máy`;
+    document.getElementById('finalKeyText').textContent = keyParam;
 
-    const resultHeading = document.getElementById('resultHeading');
-    const resultSubtitle = document.getElementById('resultSubtitle');
-    const validKeyVaultBox = document.getElementById('validKeyVaultBox');
-    const invalidKeyBlockedBox = document.getElementById('invalidKeyBlockedBox');
-    const blockedReasonText = document.getElementById('blockedReasonText');
-    const finalKeyText = document.getElementById('finalKeyText');
-
-    function showBlockedNoKey(reasonMsg) {
-      resultHeading.style.color = '#ffb6c4';
-      resultHeading.textContent = '❌ Vượt Link Thất Bại';
-      resultSubtitle.textContent = 'Lượt vượt link không hợp lệ nên hệ thống không hiển thị Key.';
-      validKeyVaultBox.hidden = true;
-      invalidKeyBlockedBox.hidden = false;
-      finalKeyText.textContent = '';
-      blockedReasonText.textContent = reasonMsg || 'Lượt vượt link này không được tính nên không thể hiển thị Key.';
+    if (taskIdParam) {
+      pullRemoteDatabase(true).then(() => {
+        markTaskReachedDestination(taskIdParam);
+      });
     }
-
-    function showApprovedKey(keyStr) {
-      resultHeading.style.color = '#8ee7c7';
-      resultHeading.textContent = '🎉 Nhận Key Thành Công';
-      resultSubtitle.textContent = 'Bạn Đã Hoàn Thành Vượt Link. Sao Chép Mã Key Bên Dưới Để Sử Dụng.';
-      invalidKeyBlockedBox.hidden = true;
-      validKeyVaultBox.hidden = false;
-      finalKeyText.textContent = keyStr;
-    }
-
-    // Kiểm tra 7 lớp bảo mật: CHỈ KHI ĐƯỢC TÍNH TIỀN MỚI LẤY KEY TỪ DATABASE HIỆN RA (URL tuyệt đối không chứa sẵn Key)
-    (async function checkViewAndRenderKey() {
-      if (!taskIdParam || !sigParam) {
-        showBlockedNoKey('Không tìm thấy phiên vượt link hợp lệ (Bạn không đi qua Link Rút Gọn).');
-        return;
-      }
-
-      const [, arrivalIpInfo] = await Promise.all([
-        pullRemoteDatabase(true),
-        detectClientIpFast()
-      ]);
-
-      // Kiểm tra 7 lớp bảo mật nội bộ (Chữ ký Callback sig, Thời gian vượt link >= 35s, IP lúc lấy link == IP lúc nhận key, Giới hạn 2 view/IP/ngày)
-      // TUYỆT ĐỐI KHÔNG GỌI THÊM REQUEST SANG TRAFFICSO1 ĐỂ TRÁNH CLOUDFLARE ERROR 1015 RATE LIMIT!
-      const existingTask = getAllKeyTasks().find(t => t.id === taskIdParam);
-      if (existingTask && existingTask.gameName) {
-        document.getElementById('destGameName').textContent = existingTask.gameName;
-        if (existingTask.gameIcon) {
-          document.getElementById('destGameIcon').src = existingTask.gameIcon + '?v=hd';
-        }
-      }
-
-      const updatedTask = verifyAndMarkTaskReachedDestination(taskIdParam, sigParam, document.referrer, arrivalIpInfo);
-
-      if (!updatedTask) {
-        showBlockedNoKey('Phiên Get Key không tồn tại hoặc đã bị hủy.');
-        return;
-      }
-
-      if (updatedTask.isPaidViewByThirdParty && updatedTask.moneyStatus === 'approved') {
-        showApprovedKey(updatedTask.keyString || keyParam);
-      } else {
-        showBlockedNoKey(updatedTask.viewCheckResult || 'Lượt vượt link không hợp lệ hoặc không được bên thứ 3 tính tiền.');
-      }
-    })();
 
     document.getElementById('btnCopyKey').addEventListener('click', () => {
-      const k = finalKeyText.textContent.trim();
-      if (!k) return;
+      const k = document.getElementById('finalKeyText').textContent.trim();
       navigator.clipboard.writeText(k).then(() => showToast('Đã Sao Chép Mã Key VIP Thành Công!'));
     });
 
     document.getElementById('btnDownloadTxt').addEventListener('click', () => {
-      const k = finalKeyText.textContent.trim();
-      if (!k) return;
+      const k = document.getElementById('finalKeyText').textContent.trim();
       const content = `Game: ${displayGameName}\nKey VIP: ${k}\nThời hạn: ${formatDurationText(hours)} - ${devices} Máy\n`;
       const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
       const a = document.createElement('a');

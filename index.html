@@ -489,11 +489,19 @@
       navigator.connection.addEventListener('change', () => refreshClientIpNow());
     }
 
+    // Khi mất mạng (vừa bật chế độ máy bay) -> Xoá ngay cache IP cũ để khi có mạng lại nhận IP mới 100%, không bao giờ nhảy về IP cũ
+    window.addEventListener('offline', () => {
+      __cachedClientIpInfo = null;
+      try { sessionStorage.removeItem(IP_CACHE_KEY); } catch (e) {}
+    });
+
     document.getElementById('btnRecheckIpUser').addEventListener('click', () => {
+      __cachedClientIpInfo = null;
+      try { sessionStorage.removeItem(IP_CACHE_KEY); } catch (e) {}
       refreshClientIpNow();
     });
 
-    // Bấm Get Key -> Dùng ngay IP đã có sẵn (0ms delay), không phải chờ quét lại IP!
+    // Bấm Get Key -> Kiểm tra giới hạn IP (Lần thứ 3 chặn Get Key) & Tạo Quick Link rút gọn
     getKeyForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const user = getCurrentUser();
@@ -508,87 +516,42 @@
 
       keyMessage.hidden = true;
 
-      // Nếu chưa kịp có IP trong biến nhớ thì lấy nhanh (<50ms), còn có rồi thì dùng luôn 0ms delay!
       if (!clientFastIp) {
         const fastInfo = await detectClientIpFast(false);
         if (fastInfo && fastInfo.ip) clientFastIp = fastInfo.ip;
       }
-      const ipInfo = __cachedClientIpInfo || { ip: clientFastIp, isProxy: false };
 
-      // 2. Chặn trình duyệt Bot / Headless Auto
-      if (isAutomatedHeadlessBrowser()) {
-        getStartBtn.disabled = false;
-        document.getElementById('getButtonText').textContent = 'Get Key';
-        keyMessage.hidden = false;
-        keyMessage.style.color = '#ffb6c4';
-        keyMessage.textContent = '❌ Phát hiện trình duyệt tự động (Bot / Headless)! Không thể Get Key.';
-        showToast('Trình duyệt không hợp lệ!', 'error');
-        return;
-      }
-
-      // 2b. Nếu phát hiện bật VPN / Proxy trên TrafficSo1 -> Chặn luôn
-      if (ipInfo && ipInfo.isProxy) {
-        getStartBtn.disabled = false;
-        document.getElementById('getButtonText').textContent = 'Get Key';
-        keyMessage.hidden = false;
-        keyMessage.style.color = '#ffb6c4';
-        keyMessage.textContent = `❌ Phát hiện IP (${clientFastIp || 'VPN/Proxy'}) đang sử dụng VPN hoặc Proxy! Vui lòng tắt VPN để Get Key.`;
-        showToast('Không thể Get Key khi bật VPN/Proxy!', 'error');
-        return;
-      }
-
-      // 3. Nếu đang trong thời gian Cooldown 60 giây hoặc phát hiện IP cũ đã vượt đủ 2 lần (lần thứ 3) -> CHẶN NGAY KHÔNG CHO GET KEY!
-      const quota = checkIpQuotaBeforeGetKey(clientFastIp, user.id);
+      // Nếu phát hiện IP cũ đã vượt đủ 2 lần (lần thứ 3) -> CHẶN NGAY KHÔNG CHO GET KEY!
+      const quota = checkIpQuotaBeforeGetKey(clientFastIp);
       if (!quota.allowed) {
         getStartBtn.disabled = false;
         document.getElementById('getButtonText').textContent = 'Get Key';
         keyMessage.hidden = false;
         keyMessage.style.color = '#ffb6c4';
-        if (quota.isCooldown) {
-          keyMessage.innerHTML = `⏳ <strong>Chống Nuốt View:</strong> Bạn vừa hoàn thành 1 lượt vượt link. Vui lòng đợi thêm <strong>${quota.waitSeconds} giây</strong> nữa mới bấm Get Key lượt tiếp theo để bên thứ 3 tính View!`;
-          showToast(`Vui lòng đợi ${quota.waitSeconds} giây trước khi vượt lượt kế tiếp!`, 'error');
-        } else {
-          keyMessage.innerHTML = `❌ <strong>Chặn Get Key:</strong> Địa chỉ IP <code>${escapeHtml(clientFastIp || 'của bạn')}</code> đã vượt đủ <strong>${quota.usedCount}/${quota.maxDailyViews} lần</strong> trong hôm nay (Đây là lần thứ ${quota.nextAttemptNumber}). Vui lòng đổi IP/4G mới hoặc quay lại vào ngày mai!`;
-          showToast(`IP ${clientFastIp || ''} đã vượt lần thứ ${quota.nextAttemptNumber} — Không cho phép Get Key!`, 'error');
-        }
+        keyMessage.innerHTML = `❌ <strong>Chặn Get Key:</strong> Địa chỉ IP <code>${escapeHtml(clientFastIp || 'của bạn')}</code> đã vượt đủ <strong>${quota.usedCount}/${quota.maxDailyViews} lần</strong> trong hôm nay (Đây là lần thứ ${quota.nextAttemptNumber}). Vui lòng đổi IP/4G mới hoặc quay lại vào ngày mai!`;
+        showToast(`IP ${clientFastIp || ''} đã vượt lần thứ ${quota.nextAttemptNumber} — Không cho phép Get Key!`, 'error');
         return;
       }
 
-      document.getElementById('getButtonText').textContent = '🔗 Đang Tạo Link Rút Gọn...';
-
       const tokenInfo = generateSessionTokenHex();
       const randomKey = generateRandomVipKey();
-      const secretSig = generateTaskSecretSig();
 
-      // Tạo trước taskId để gán vào link đích
-      const tempDest = buildDestinationUrl(game, randomKey, '', secretSig);
+      const tempDest = buildDestinationUrl(game, randomKey, '');
       const tempShort = buildShortenerQuickLink(tempDest);
-      const taskRecord = createKeyTaskRecord(user, game, randomKey, tokenInfo.short, tempShort, tempDest, secretSig);
-      currentActiveTaskId = taskRecord.id;
+      const taskRecord = createKeyTaskRecord(user, game, randomKey, tokenInfo.short, tempShort, tempDest, clientFastIp);
 
-      // Cập nhật lại URL đích có chứa cả taskId và chữ ký bảo mật sig
-      const finalDestUrl = buildDestinationUrl(game, randomKey, taskRecord.id, secretSig);
-
-      // Chỉ gọi đúng 1 request tạo link rút gọn khi bấm Get Key (Không gọi API thống kê của TrafficSo1 ở đây để tránh Cloudflare Error 1015)
-      const apiLinkInfo = await createOfficialTrafficSo1Link(finalDestUrl);
-      const finalShortUrl = apiLinkInfo.shortUrl;
+      const finalDestUrl = buildDestinationUrl(game, randomKey, taskRecord.id);
+      const finalShortUrl = buildShortenerQuickLink(finalDestUrl);
 
       const allTasks = getAllKeyTasks();
       const tIdx = allTasks.findIndex(t => t.id === taskRecord.id);
       if (tIdx !== -1) {
         allTasks[tIdx].destUrl = finalDestUrl;
         allTasks[tIdx].shortUrl = finalShortUrl;
-        allTasks[tIdx].trafficShortId = apiLinkInfo.shortId || '';
-        allTasks[tIdx].userIp = clientFastIp || apiLinkInfo.ip || '';
-        allTasks[tIdx].isProxyIp = !!(ipInfo && ipInfo.isProxy);
-        allTasks[tIdx].hasKeywordCampaign = true;
         saveAllKeyTasks(allTasks);
       }
 
-      getStartBtn.disabled = false;
-      document.getElementById('getButtonText').textContent = 'Get Key';
-
-      document.getElementById('tokenShortId').textContent = apiLinkInfo.shortId ? `${apiLinkInfo.shortId} (${tokenInfo.short})` : tokenInfo.short;
+      document.getElementById('tokenShortId').textContent = tokenInfo.short;
       document.getElementById('tokenStepText').textContent = 'Tiến Trình Vượt Link: 0 / 1';
       document.getElementById('tokenPercentText').textContent = '0%';
       document.getElementById('tokenProgressFill').style.width = '0%';
@@ -597,13 +560,10 @@
 
       startTokenCountdown(APP_CONFIG.tokenTtl || 600);
       document.getElementById('getkeyPopupOverlay').hidden = false;
-      showToast('Đã Tạo Link Rút Gọn! Hoàn Thành Vượt Link Để Nhận Key.');
+      showToast('Đã Tạo Token! Hoàn Thành Vượt Link Để Nhận Key.');
     });
 
     document.getElementById('btnVerifyStep').addEventListener('click', () => {
-      if (currentActiveTaskId) {
-        markTaskShortlinkClicked(currentActiveTaskId);
-      }
       document.getElementById('tokenStepText').textContent = 'Tiến Trình Vượt Link: 1 / 1';
       document.getElementById('tokenPercentText').textContent = '100%';
       document.getElementById('tokenProgressFill').style.width = '100%';

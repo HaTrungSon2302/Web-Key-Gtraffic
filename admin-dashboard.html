@@ -214,17 +214,6 @@
 
         <!-- NỘI DUNG DASHBOARD CHÍNH -->
         <div id="adminMainView" hidden>
-          <!-- Hộp hiển thị Trực Tiếp Số View & Số Tiền Thực Tế trên tài khoản TrafficSo1 (minh220809) -->
-          <div class="hidden-links-banner" style="border-color:rgba(142,231,199,0.5);background:rgba(6,24,18,0.85);">
-            <div>
-              <strong style="color:#8ee7c7;">📊 Đồng Bộ Trực Tiếp Tài Khoản TrafficSo1 (<span id="ts1LiveUser">minh220809</span>):</strong>
-              <div style="margin-top:4px;color:#dbe5f6;font-size:0.84rem;" id="ts1LiveSummary">
-                Đang tải dữ liệu View &amp; Thu nhập thực tế từ manager.trafficso1.com...
-              </div>
-            </div>
-            <button type="button" class="btn-sm ok" id="btnRefreshTs1Live">🔄 Cập Nhật Số View &amp; Tiền TrafficSo1</button>
-          </div>
-
           <!-- Hộp lưu đường dẫn 2 Link Ẩn cho Admin copy gửi riêng cho User -->
           <div class="hidden-links-banner">
             <div>
@@ -244,8 +233,8 @@
           <!-- Thống kê tổng quan -->
           <div class="admin-stats">
             <div class="stat-card">
-              <span>Tổng User (Chờ Duyệt)</span>
-              <strong id="stUsersCount">0 (0)</strong>
+              <span>Tổng Tài Khoản Member</span>
+              <strong id="stUsersCount">0</strong>
             </div>
             <div class="stat-card">
               <span>Tổng Lượt Get Key</span>
@@ -290,8 +279,8 @@
                     <th>Thời Gian</th>
                     <th>Tài Khoản User</th>
                     <th>Lấy Key Game / Hack Gì</th>
-                    <th>Mã Key Đã Cấp</th>
-                    <th>Kết Quả Check View Bên Thứ 3</th>
+                    <th>Mã Key Đã Cấp &amp; IP</th>
+                    <th>Trạng Thái Vượt Link</th>
                     <th>Tiền Thưởng</th>
                     <th>Trạng Thái Duyệt Tiền</th>
                     <th>Thao Tác Admin</th>
@@ -304,7 +293,6 @@
 
           <!-- TAB 2: TẠO TÀI KHOẢN MỚI CHO USER (TỰ ĐỘNG DUYỆT LUÔN) & QUẢN LÝ SỐ DƯ -->
           <div class="admin-panel-box" id="admTabUsers" hidden>
-            <!-- Form Tạo Tài Khoản Cấp Cho User (Được Duyệt Luôn Không Cần Duyệt Lại) -->
             <div style="padding:16px 18px;border-radius:16px;background:rgba(6,13,26,0.85);border:1px solid rgba(84,228,255,0.4);margin-bottom:20px;">
               <h3 style="font-size:1rem;font-weight:800;color:#54e4ff;margin-bottom:10px;">
                 ➕ Tạo &amp; Cấp Tài Khoản Mới Cho Member (Tự Động Kích Hoạt Duyệt Luôn)
@@ -370,13 +358,17 @@
             </div>
           </div>
 
-          <!-- TAB 4: CÀI ĐẶT MỨC CỘNG TIỀN MỖI KEY & BỘ LỌC CHECK VIEW BÊN THỨ 3 -->
+          <!-- TAB 4: CÀI ĐẶT MỨC CỘNG TIỀN MỖI KEY & GIỚI HẠN IP -->
           <div class="admin-panel-box" id="admTabSettings" hidden>
-            <h3 style="font-size:1.1rem;font-weight:800;color:#fff;margin-bottom:14px;">Cài Đặt Tiền Thưởng &amp; Bộ Lọc Check View Bên Thứ 3 (TrafficSo1)</h3>
-            <form id="admSettingsForm" style="max-width:560px;">
+            <h3 style="font-size:1.1rem;font-weight:800;color:#fff;margin-bottom:14px;">Cài Đặt Tiền Thưởng Mỗi Lần Get Key &amp; Giới Hạn IP</h3>
+            <form id="admSettingsForm" style="max-width:480px;">
               <div class="form-group">
-                <label class="get-label">Số Tiền Cộng Cho User Mỗi Lần Get Key Hợp Lệ (VNĐ):</label>
+                <label class="get-label">Số Tiền Cộng Cho User Mỗi Lần Get Key Được Duyệt (VNĐ):</label>
                 <input type="number" id="setRewardPerKey" class="form-input" min="0" step="50" required>
+              </div>
+              <div class="form-group">
+                <label class="get-label">Số Lần Vượt Tối Đa / 1 IP / Ngày (Lần tiếp theo chặn Get Key):</label>
+                <input type="number" id="setMaxDailyViews" class="form-input" min="1" max="50" value="2" required>
               </div>
               <div class="form-group">
                 <label class="get-label">Số Tiền Rút Tối Thiểu Tại Trang Rút Tiền Ẩn (VNĐ):</label>
@@ -384,47 +376,11 @@
               </div>
               <div class="form-group">
                 <label class="get-label" style="cursor:pointer;">
-                  <input type="checkbox" id="setAutoVerifyView" style="width:18px;height:18px;">
-                  <span>🔍 <strong>Bật Tự Động Check View Bên Thứ 3:</strong> Chỉ tự động cộng tiền cho User nếu lượt vượt link đạt đủ chuẩn để TrafficSo1 trả tiền cho bạn (Đúng chữ ký Callback, không dùng tool Bypass, không quá giới hạn View/IP/ngày)</span>
-                </label>
-              </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-                <div class="form-group">
-                  <label class="get-label">Thời Gian Vượt Link Tối Thiểu (Giây):</label>
-                  <input type="number" id="setMinViewSec" class="form-input" min="5" max="300" value="35" required>
-                  <div style="font-size:0.73rem;color:#94a3b8;margin-top:3px;">Dưới số giây này = Bypass (Không trả tiền)</div>
-                </div>
-                <div class="form-group">
-                  <label class="get-label">Số View Tính Tiền Tối Đa / 1 IP / Ngày:</label>
-                  <input type="number" id="setMaxDailyViews" class="form-input" min="1" max="20" value="2" required>
-                  <div style="font-size:0.73rem;color:#94a3b8;margin-top:3px;">TrafficSo1 thường tính 1-2 view/IP/ngày</div>
-                </div>
-              </div>
-              <div class="form-group">
-                <label class="get-label">🔑 Dán Cookie <code>userInfo</code> từ TrafficSo1 (Để đồng bộ Số Dư &amp; Check View 100%):</label>
-                <textarea id="setTrafficSo1Cookie" class="form-input" rows="2" placeholder="Dán chuỗi %7B%22username... ở ô Cookie Value của dòng userInfo trong F12 vào đây..."></textarea>
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;flex-wrap:wrap;gap:8px;">
-                  <span style="font-size:0.74rem;color:#8ee7c7;" id="ts1AccountStatusText">Tự động giải mã Bearer Token từ chuỗi %7B%22username... của bạn</span>
-                  <button type="button" class="btn-sm money" id="btnTestTs1Cookie">🔍 Kiểm Tra Kết Nối TrafficSo1</button>
-                </div>
-              </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-                <div class="form-group">
-                  <label class="get-label">🔄 Tài Khoản Đăng Nhập TrafficSo1 (Tự gia hạn Token 24/24):</label>
-                  <input type="text" id="setTs1LoginUser" class="form-input" placeholder="VD: minh220809">
-                </div>
-                <div class="form-group">
-                  <label class="get-label">🔒 Mật Khẩu TrafficSo1 (Tuỳ chọn):</label>
-                  <input type="password" id="setTs1LoginPass" class="form-input" placeholder="Nhập để tự động lấy Token mới khi hết hạn">
-                </div>
-              </div>
-              <div class="form-group">
-                <label class="get-label" style="cursor:pointer;">
                   <input type="checkbox" id="setAutoApproveMoney" style="width:18px;height:18px;">
-                  <span>Bỏ qua Check View (Cộng tiền tự động tất cả lượt tới trang key.html)</span>
+                  <span>Tự động duyệt cộng tiền ngay khi User vượt link tới trang đích key.html</span>
                 </label>
               </div>
-              <button type="submit" class="primary" style="margin-top:12px;">💾 Lưu Cài Đặt Check View &amp; Thưởng</button>
+              <button type="submit" class="primary" style="margin-top:12px;">💾 Lưu Cài Đặt Hệ Thống</button>
             </form>
           </div>
         </div>
@@ -448,7 +404,7 @@
         adminLoginBox.hidden = true;
         adminMainView.hidden = false;
         btnAdminLogout.hidden = false;
-        renderAdminAll();
+        renderAdminAll(true);
       } else {
         adminLoginBox.hidden = false;
         adminMainView.hidden = true;
@@ -474,7 +430,6 @@
       syncAdminAuth();
     });
 
-    // Chuyển tab trong Admin Dashboard
     document.querySelectorAll('[data-adm-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('[data-adm-tab]').forEach(b => b.classList.remove('active'));
@@ -487,7 +442,6 @@
       });
     });
 
-    // Copy 2 link ẩn
     const baseOrigin = window.location.origin + window.location.pathname.replace(/\/[^\/]*$/, '');
     const fullWithdrawUrl = baseOrigin + '/rut-tien-vip.html';
     const fullHistoryUrl = baseOrigin + '/lich-su-nhiem-vu.html';
@@ -508,19 +462,16 @@
       const withdrawals = getAllWithdrawals();
       const settings = getSystemSettings();
 
-      // So sánh chữ ký dữ liệu (Smart Diff): Chỉ vẽ lại DOM bảng khi dữ liệu thực sự có thay đổi, giúp làm mới 1 giây/lần siêu mượt và không bao giờ làm hụt nút khi Admin đang bấm chuột
       const currentSnapshot = JSON.stringify({ users, tasks, withdrawals, settings });
       if (!forceRender && currentSnapshot === __lastAdminSnapshot) {
         return;
       }
       __lastAdminSnapshot = currentSnapshot;
 
-      // Thống kê
-      const pendingUsers = users.filter(u => u.status === 'pending').length;
       const approvedTasks = tasks.filter(t => t.moneyStatus === 'approved').length;
       const pendingWds = withdrawals.filter(w => w.status === 'pending').length;
 
-      document.getElementById('stUsersCount').textContent = `${users.length} (${pendingUsers} chờ)`;
+      document.getElementById('stUsersCount').textContent = String(users.length);
       document.getElementById('stTasksCount').textContent = String(tasks.length);
       document.getElementById('stApprovedTasksCount').textContent = String(approvedTasks);
       document.getElementById('stPendingWithdraws').textContent = String(pendingWds);
@@ -534,14 +485,8 @@
         tasks.forEach(t => {
           const tr = document.createElement('tr');
           const visitHtml = t.linkVisited
-            ? (t.isPaidViewByThirdParty
-                ? `<span class="st-pill approved">✔ View Thật (${t.viewDurationSec || 0}s) - Có Tính Tiền</span>`
-                : `<span class="st-pill rejected">✖ Không Được Tính Tiền (${t.viewDurationSec || 0}s)</span>`)
+            ? `<span class="st-pill approved">✔ Đã Tới Trang Key</span>`
             : `<span class="st-pill pending">⏳ Đang Vượt Link</span>`;
-
-          const checkReasonHtml = t.viewCheckResult
-            ? `<div style="font-size:0.72rem;color:#94a3b8;margin-top:3px;max-width:250px;">${t.viewCheckResult}</div>`
-            : '';
 
           let moneyHtml = '';
           if (t.moneyStatus === 'approved') {
@@ -563,9 +508,9 @@
             </td>
             <td style="font-family:monospace;color:#54e4ff;font-size:0.8rem;">
               <div>${t.keyString}</div>
-              ${t.trafficShortId ? `<div style="margin-top:3px;font-size:0.74rem;color:#ffe699;">🔗 Mã Link TrafficSo1: <a href="https://trafficso1.com/${t.trafficShortId}" target="_blank" style="color:#a8f3ee;text-decoration:underline;">${t.trafficShortId}</a> ${t.userIp ? `(IP: ${t.userIp})` : ''}</div>` : ''}
+              ${t.userIp ? `<div style="margin-top:2px;font-size:0.73rem;color:#94a3b8;">🌐 IP: ${t.userIp}</div>` : ''}
             </td>
-            <td>${visitHtml}${checkReasonHtml}</td>
+            <td>${visitHtml}</td>
             <td style="font-weight:700;color:#8ee7c7;">+${formatVND(t.rewardAmount)}</td>
             <td>${moneyHtml}</td>
             <td>
@@ -576,19 +521,19 @@
 
           tr.querySelector('[data-task-approve]').addEventListener('click', () => {
             adminUpdateTaskMoneyStatus(t.id, 'approved');
-            renderAdminAll();
+            renderAdminAll(true);
             showToast(`Đã duyệt cộng +${formatVND(t.rewardAmount)} cho "${t.username}"!`);
           });
           tr.querySelector('[data-task-reject]').addEventListener('click', () => {
             adminUpdateTaskMoneyStatus(t.id, 'rejected');
-            renderAdminAll();
+            renderAdminAll(true);
             showToast(`Đã từ chối cộng tiền lượt lấy key của "${t.username}".`, 'error');
           });
           tbodyTasks.appendChild(tr);
         });
       }
 
-      // 2. Render bảng Quản lý User (Duyệt tài khoản & Cộng tiền trực tiếp)
+      // 2. Render bảng Quản lý User
       const tbodyUsers = document.getElementById('tbodyAdminUsers');
       tbodyUsers.innerHTML = '';
       users.forEach(u => {
@@ -610,7 +555,7 @@
           <td><strong style="color:#54e4ff;">${formatVND(u.balance)}</strong></td>
           <td style="color:#8ee7c7;">${formatVND(u.totalEarned)}</td>
           <td>
-            <button type="button" class="btn-sm ok" data-u-approve="${u.id}">✔ Duyệt TK</button>
+            <button type="button" class="btn-sm ok" data-u-approve="${u.id}">✔ Mở Khoá</button>
             <button type="button" class="btn-sm no" data-u-ban="${u.id}">🔒 Khoá TK</button>
             <button type="button" class="btn-sm money" data-u-addmoney="${u.id}">+ Cộng Tiền</button>
             <button type="button" class="btn-sm no" data-u-delete="${u.id}" title="Xoá vĩnh viễn tài khoản này">🗑️ Xoá TK</button>
@@ -625,7 +570,7 @@
             all[idx].updatedAt = Date.now();
             saveAllUsers(all);
             renderAdminAll(true);
-            showToast(`Đã duyệt tài khoản "${u.username}"! User đã có thể Get Key.`);
+            showToast(`Đã mở khoá tài khoản "${u.username}"!`);
           }
         });
 
@@ -647,7 +592,7 @@
           const val = Number(rawAmount);
           if (isNaN(val) || val === 0) return;
           creditUserBalance(u.id, val);
-          renderAdminAll();
+          renderAdminAll(true);
           showToast(`Đã điều chỉnh ${val > 0 ? '+' : ''}${formatVND(val)} cho "${u.username}"!`);
         });
 
@@ -657,7 +602,7 @@
           }
           const res = adminDeleteUser(u.id);
           if (res.ok) {
-            renderAdminAll();
+            renderAdminAll(true);
             showToast(`Đã xoá tài khoản "${res.username}" khỏi hệ thống!`, 'error');
           }
         });
@@ -697,13 +642,13 @@
 
           tr.querySelector('[data-wd-ok]').addEventListener('click', () => {
             adminUpdateWithdrawalStatus(w.id, 'approved');
-            renderAdminAll();
+            renderAdminAll(true);
             showToast(`Đã xác nhận thanh toán lệnh rút của "${w.username}"!`);
           });
 
           tr.querySelector('[data-wd-no]').addEventListener('click', () => {
             adminUpdateWithdrawalStatus(w.id, 'rejected');
-            renderAdminAll();
+            renderAdminAll(true);
             showToast(`Đã từ chối và hoàn tiền lại ví cho "${w.username}".`, 'error');
           });
 
@@ -711,92 +656,16 @@
         });
       }
 
-      // 4. Settings (Chỉ điền giá trị vào ô input khi Admin KHÔNG đang gõ dở trong tab Settings để không bị mất chữ đang gõ khi tự động làm mới 5s/lần)
+      // 4. Settings
       const activeEl = document.activeElement;
       const isEditingSettings = activeEl && document.getElementById('admTabSettings').contains(activeEl);
       if (!isEditingSettings) {
         document.getElementById('setRewardPerKey').value = settings.rewardPerKey;
-        document.getElementById('setMinWithdraw').value = settings.minWithdraw || 10000;
-        document.getElementById('setAutoVerifyView').checked = settings.autoVerifyThirdPartyView !== false;
-        document.getElementById('setMinViewSec').value = settings.minViewDurationSeconds || 35;
         document.getElementById('setMaxDailyViews').value = settings.maxPaidViewsPerDevicePerDay || 2;
-        document.getElementById('setTrafficSo1Cookie').value = settings.trafficSo1AccessToken || '';
-        document.getElementById('setTs1LoginUser').value = settings.ts1LoginUser || 'minh220809';
-        document.getElementById('setTs1LoginPass').value = settings.ts1LoginPass || '';
+        document.getElementById('setMinWithdraw').value = settings.minWithdraw || 10000;
         document.getElementById('setAutoApproveMoney').checked = !!settings.autoApproveTaskMoney;
       }
     }
-
-    document.getElementById('btnTestTs1Cookie').addEventListener('click', async () => {
-      const raw = document.getElementById('setTrafficSo1Cookie').value.trim();
-      const statusEl = document.getElementById('ts1AccountStatusText');
-      if (!raw) {
-        showToast('Vui lòng dán giá trị Cookie userInfo vào ô trước!', 'error');
-        return;
-      }
-      statusEl.textContent = '⏳ Đang kết nối manager.trafficso1.com...';
-      const res = await fetchTrafficSo1AccountStats(raw);
-      if (!res.ok) {
-        statusEl.style.color = '#ffb6c4';
-        statusEl.textContent = '❌ ' + res.error;
-        showToast(res.error, 'error');
-        return;
-      }
-      const u = res.userInfo;
-      statusEl.style.color = '#8ee7c7';
-      statusEl.textContent = `✔ Đã kết nối TK TrafficSo1: ${u.user_name || u.email || 'minh220809'} | View hôm nay: ${res.todayPaidViews} View ($${res.todayEarnUSD}) | Tổng tháng: ${res.totalPaidViewsMonth} View ($${res.totalEarnUSDMonth})`;
-      showToast('Kết nối trực tiếp tài khoản TrafficSo1 thành công!');
-    });
-
-    async function refreshTrafficSo1LiveBanner(forceRefresh = false) {
-      const sumEl = document.getElementById('ts1LiveSummary');
-      const userEl = document.getElementById('ts1LiveUser');
-      if (!sumEl) return;
-      const res = await fetchTrafficSo1AccountStats(null, forceRefresh);
-      if (!res.ok) {
-        sumEl.innerHTML = `<span style="color:#ffb6c4;">⚠ ${res.error}</span>`;
-        return;
-      }
-      userEl.textContent = res.userInfo.user_name || 'minh220809';
-      sumEl.innerHTML = `
-        • View Tính Tiền Hôm Nay (28/11): <strong style="color:#54e4ff;font-size:0.95rem;">${res.todayPaidViews} View</strong> (Thu nhập hôm nay: <strong style="color:#8ee7c7;">$${res.todayEarnUSD}</strong>)
-        &nbsp;|&nbsp;
-        • Tổng View Tính Tiền Tháng Này: <strong style="color:#54e4ff;font-size:0.95rem;">${res.totalPaidViewsMonth} View</strong> (Số dư khả dụng: <strong style="color:#ffe699;">$${res.availableUSD}</strong>)
-        <span style="font-size:0.72rem;color:#94a3b8;margin-left:6px;">(Tự động cache 60s chống Cloudflare 1015)</span>
-      `;
-    }
-
-    document.getElementById('btnRefreshTs1Live').addEventListener('click', async () => {
-      await refreshTrafficSo1LiveBanner(true);
-      await autoSyncAllAdminDataNow(true);
-      showToast('Đã đồng bộ toàn bộ dữ liệu Admin & TrafficSo1!');
-    });
-
-    // TỰ ĐỘNG CẬP NHẬT DỮ LIỆU DATABASE NỘI BỘ 1 GIÂY 1 LẦN (1000ms)
-    // NHƯNG CHỈ GỌI API TRAFFICSO1 TỐI ĐA 60 GIÂY 1 LẦN ĐỂ TUYỆT ĐỐI KHÔNG BỊ CLOUDFLARE ERROR 1015 (25 req/s)
-    let __adminAutoRefreshRunning = false;
-    async function autoSyncAllAdminDataNow(manual = false) {
-      if (!isAdminLogged() || __adminAutoRefreshRunning) return;
-      __adminAutoRefreshRunning = true;
-      const syncTextEl = document.getElementById('liveSyncText');
-      try {
-        await pullRemoteDatabase(true);
-        // refreshTrafficSo1LiveBanner(false) dùng cache 60 giây nên không gửi request thừa lên trafficso1.com
-        await refreshTrafficSo1LiveBanner(false);
-        renderAdminAll(manual);
-        if (syncTextEl) {
-          const nowStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-          syncTextEl.textContent = `Live 1s/lần (${nowStr})`;
-        }
-      } catch (e) {} finally {
-        __adminAutoRefreshRunning = false;
-      }
-    }
-
-    refreshTrafficSo1LiveBanner();
-    setInterval(() => {
-      autoSyncAllAdminDataNow(false);
-    }, 1000);
 
     document.getElementById('btnApproveAllPendingTasks').addEventListener('click', () => {
       const tasks = getAllKeyTasks();
@@ -807,11 +676,10 @@
           count++;
         }
       });
-      renderAdminAll();
+      renderAdminAll(true);
       showToast(`Đã duyệt cộng tiền cho ${count} lượt Get Key!`);
     });
 
-    // Xử lý Admin bấm Tạo Tài Khoản Mới cho Member (Được duyệt luôn 'approved')
     document.getElementById('adminCreateUserForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const uInput = document.getElementById('newMemUsername');
@@ -842,24 +710,40 @@
       e.preventDefault();
       const s = {
         rewardPerKey: Number(document.getElementById('setRewardPerKey').value) || 250,
-        minWithdraw: Number(document.getElementById('setMinWithdraw').value) || 10000,
-        autoVerifyThirdPartyView: document.getElementById('setAutoVerifyView').checked,
-        minViewDurationSeconds: Number(document.getElementById('setMinViewSec').value) || 35,
         maxPaidViewsPerDevicePerDay: Number(document.getElementById('setMaxDailyViews').value) || 2,
-        trafficSo1AccessToken: document.getElementById('setTrafficSo1Cookie').value.trim(),
-        ts1LoginUser: document.getElementById('setTs1LoginUser').value.trim(),
-        ts1LoginPass: document.getElementById('setTs1LoginPass').value.trim(),
+        minWithdraw: Number(document.getElementById('setMinWithdraw').value) || 10000,
         autoApproveTaskMoney: document.getElementById('setAutoApproveMoney').checked
       };
       saveSystemSettings(s);
-      showToast('Đã lưu cài đặt bộ lọc Check View & Cookie TrafficSo1!');
+      showToast('Đã lưu cài đặt hệ thống!');
     });
 
+    let __adminAutoRefreshRunning = false;
+    async function autoSyncAllAdminDataNow(manual = false) {
+      if (!isAdminLogged() || __adminAutoRefreshRunning) return;
+      __adminAutoRefreshRunning = true;
+      const syncTextEl = document.getElementById('liveSyncText');
+      try {
+        await pullRemoteDatabase(true);
+        renderAdminAll(manual);
+        if (syncTextEl) {
+          const nowStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          syncTextEl.textContent = `Live 1s/lần (${nowStr})`;
+        }
+      } catch (e) {} finally {
+        __adminAutoRefreshRunning = false;
+      }
+    }
+
+    setInterval(() => {
+      autoSyncAllAdminDataNow(false);
+    }, 1000);
+
     window.addEventListener('storage', () => {
-      if (isAdminLogged()) renderAdminAll();
+      if (isAdminLogged()) renderAdminAll(false);
     });
     window.addEventListener('db-synced', () => {
-      if (isAdminLogged()) renderAdminAll();
+      if (isAdminLogged()) renderAdminAll(false);
     });
 
     syncAdminAuth();
