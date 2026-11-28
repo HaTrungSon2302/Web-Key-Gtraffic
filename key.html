@@ -74,6 +74,7 @@
     const gameIdParam = params.get('gameId');
     const gameNameParam = params.get('game');
     const taskIdParam = params.get('taskId');
+    const sigParam = params.get('sig');
     let keyParam = params.get('key');
 
     const matchedGame = GAMES_LIST.find(g => g.id === gameIdParam) ||
@@ -94,19 +95,29 @@
     document.getElementById('destDevices').textContent = `${devices} Máy`;
     document.getElementById('finalKeyText').textContent = keyParam;
 
-    // Đánh dấu nhiệm vụ đã vượt link tới trang đích
-    if (taskIdParam) {
-      const updatedTask = markTaskReachedDestination(taskIdParam);
+    // Kéo dữ liệu mới nhất từ Cloud Database rồi thực hiện Check View bên thứ 3
+    (async function runThirdPartyViewVerification() {
+      if (!taskIdParam) return;
+      await pullRemoteDatabase(true);
+      const updatedTask = verifyAndMarkTaskReachedDestination(taskIdParam, sigParam, document.referrer);
       if (updatedTask) {
         const banner = document.getElementById('taskRewardBanner');
         banner.hidden = false;
         if (updatedTask.moneyStatus === 'approved') {
-          banner.textContent = `✔ Lần Get Key này đã được duyệt cộng +${formatVND(updatedTask.rewardAmount)} vào tài khoản "${updatedTask.username}"!`;
+          banner.style.background = 'rgba(16,185,129,0.16)';
+          banner.style.borderColor = 'rgba(142,231,199,0.5)';
+          banner.style.color = '#8ee7c7';
+          banner.innerHTML = `✔ <strong>Check View Hợp Lệ!</strong> Hệ thống đã tự động cộng <strong>+${formatVND(updatedTask.rewardAmount)}</strong> vào tài khoản "${updatedTask.username}".<br><span style="font-size:0.76rem;opacity:0.9;">(${updatedTask.viewCheckResult})</span>`;
+        } else if (updatedTask.moneyStatus === 'rejected') {
+          banner.style.background = 'rgba(244,63,94,0.16)';
+          banner.style.borderColor = 'rgba(255,182,196,0.5)';
+          banner.style.color = '#ffb6c4';
+          banner.innerHTML = `⚠ <strong>Lượt vượt link này không được bên thứ 3 tính tiền:</strong><br><span style="font-size:0.78rem;">Lý do: ${updatedTask.viewCheckResult}</span>`;
         } else {
-          banner.textContent = `⏳ Đã ghi nhận vượt link cho tài khoản "${updatedTask.username}". Trạng thái tiền thưởng (+${formatVND(updatedTask.rewardAmount)}): Chờ Admin duyệt.`;
+          banner.innerHTML = `⏳ Đã ghi nhận vượt link (${updatedTask.viewDurationSec || 0}s). Trạng thái tiền thưởng (+${formatVND(updatedTask.rewardAmount)}): Chờ Admin kiểm tra duyệt.`;
         }
       }
-    }
+    })();
 
     document.getElementById('btnCopyKey').addEventListener('click', () => {
       const k = document.getElementById('finalKeyText').textContent.trim();

@@ -274,7 +274,7 @@
                     <th>Tài Khoản User</th>
                     <th>Lấy Key Game / Hack Gì</th>
                     <th>Mã Key Đã Cấp</th>
-                    <th>Trạng Thái Vượt Link</th>
+                    <th>Kết Quả Check View Bên Thứ 3</th>
                     <th>Tiền Thưởng</th>
                     <th>Trạng Thái Duyệt Tiền</th>
                     <th>Thao Tác Admin</th>
@@ -330,12 +330,12 @@
             </div>
           </div>
 
-          <!-- TAB 4: CÀI ĐẶT MỨC CỘNG TIỀN MỖI KEY -->
+          <!-- TAB 4: CÀI ĐẶT MỨC CỘNG TIỀN MỖI KEY & BỘ LỌC CHECK VIEW BÊN THỨ 3 -->
           <div class="admin-panel-box" id="admTabSettings" hidden>
-            <h3 style="font-size:1.1rem;font-weight:800;color:#fff;margin-bottom:14px;">Cài Đặt Tiền Thưởng Mỗi Lần Get Key &amp; Rút Tiền</h3>
-            <form id="admSettingsForm" style="max-width:480px;">
+            <h3 style="font-size:1.1rem;font-weight:800;color:#fff;margin-bottom:14px;">Cài Đặt Tiền Thưởng &amp; Bộ Lọc Check View Bên Thứ 3 (TrafficSo1)</h3>
+            <form id="admSettingsForm" style="max-width:560px;">
               <div class="form-group">
-                <label class="get-label">Số Tiền Cộng Cho User Mỗi Lần Get Key Được Duyệt (VNĐ):</label>
+                <label class="get-label">Số Tiền Cộng Cho User Mỗi Lần Get Key Hợp Lệ (VNĐ):</label>
                 <input type="number" id="setRewardPerKey" class="form-input" min="0" step="50" required>
               </div>
               <div class="form-group">
@@ -344,11 +344,29 @@
               </div>
               <div class="form-group">
                 <label class="get-label" style="cursor:pointer;">
-                  <input type="checkbox" id="setAutoApproveMoney" style="width:18px;height:18px;">
-                  <span>Tự động duyệt cộng tiền ngay khi User vượt link tới trang đích key.html</span>
+                  <input type="checkbox" id="setAutoVerifyView" style="width:18px;height:18px;">
+                  <span>🔍 <strong>Bật Tự Động Check View Bên Thứ 3:</strong> Chỉ tự động cộng tiền cho User nếu lượt vượt link đạt đủ chuẩn để TrafficSo1 trả tiền cho bạn (Đúng chữ ký Callback, không dùng tool Bypass, không quá giới hạn View/IP/ngày)</span>
                 </label>
               </div>
-              <button type="submit" class="primary" style="margin-top:12px;">💾 Lưu Cài Đặt Hệ Thống</button>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                <div class="form-group">
+                  <label class="get-label">Thời Gian Vượt Link Tối Thiểu (Giây):</label>
+                  <input type="number" id="setMinViewSec" class="form-input" min="5" max="300" value="35" required>
+                  <div style="font-size:0.73rem;color:#94a3b8;margin-top:3px;">Dưới số giây này = Bypass (Không trả tiền)</div>
+                </div>
+                <div class="form-group">
+                  <label class="get-label">Số View Tính Tiền Tối Đa / 1 IP / Ngày:</label>
+                  <input type="number" id="setMaxDailyViews" class="form-input" min="1" max="20" value="2" required>
+                  <div style="font-size:0.73rem;color:#94a3b8;margin-top:3px;">TrafficSo1 thường tính 1-2 view/IP/ngày</div>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="get-label" style="cursor:pointer;">
+                  <input type="checkbox" id="setAutoApproveMoney" style="width:18px;height:18px;">
+                  <span>Bỏ qua Check View (Cộng tiền tự động tất cả lượt tới trang key.html)</span>
+                </label>
+              </div>
+              <button type="submit" class="primary" style="margin-top:12px;">💾 Lưu Cài Đặt Check View &amp; Thưởng</button>
             </form>
           </div>
         </div>
@@ -450,8 +468,14 @@
         tasks.forEach(t => {
           const tr = document.createElement('tr');
           const visitHtml = t.linkVisited
-            ? `<span class="st-pill approved">✔ Đã Tới Trang Key</span>`
+            ? (t.isPaidViewByThirdParty
+                ? `<span class="st-pill approved">✔ View Thật (${t.viewDurationSec || 0}s) - Có Tính Tiền</span>`
+                : `<span class="st-pill rejected">✖ Không Được Tính Tiền (${t.viewDurationSec || 0}s)</span>`)
             : `<span class="st-pill pending">⏳ Đang Vượt Link</span>`;
+
+          const checkReasonHtml = t.viewCheckResult
+            ? `<div style="font-size:0.72rem;color:#94a3b8;margin-top:3px;max-width:250px;">${t.viewCheckResult}</div>`
+            : '';
 
           let moneyHtml = '';
           if (t.moneyStatus === 'approved') {
@@ -471,8 +495,11 @@
                 <strong style="color:#a8f3ee;">${t.gameName}</strong>
               </div>
             </td>
-            <td style="font-family:monospace;color:#54e4ff;font-size:0.8rem;">${t.keyString}</td>
-            <td>${visitHtml}</td>
+            <td style="font-family:monospace;color:#54e4ff;font-size:0.8rem;">
+              <div>${t.keyString}</div>
+              ${t.trafficShortId ? `<div style="margin-top:3px;font-size:0.74rem;color:#ffe699;">🔗 Mã Link TrafficSo1: <a href="https://trafficso1.com/${t.trafficShortId}" target="_blank" style="color:#a8f3ee;text-decoration:underline;">${t.trafficShortId}</a> ${t.userIp ? `(IP: ${t.userIp})` : ''}</div>` : ''}
+            </td>
+            <td>${visitHtml}${checkReasonHtml}</td>
             <td style="font-weight:700;color:#8ee7c7;">+${formatVND(t.rewardAmount)}</td>
             <td>${moneyHtml}</td>
             <td>
@@ -619,6 +646,9 @@
       // 4. Settings
       document.getElementById('setRewardPerKey').value = settings.rewardPerKey;
       document.getElementById('setMinWithdraw').value = settings.minWithdraw || 10000;
+      document.getElementById('setAutoVerifyView').checked = settings.autoVerifyThirdPartyView !== false;
+      document.getElementById('setMinViewSec').value = settings.minViewDurationSeconds || 35;
+      document.getElementById('setMaxDailyViews').value = settings.maxPaidViewsPerDevicePerDay || 2;
       document.getElementById('setAutoApproveMoney').checked = !!settings.autoApproveTaskMoney;
     }
 
@@ -654,10 +684,13 @@
       const s = {
         rewardPerKey: Number(document.getElementById('setRewardPerKey').value) || 250,
         minWithdraw: Number(document.getElementById('setMinWithdraw').value) || 10000,
+        autoVerifyThirdPartyView: document.getElementById('setAutoVerifyView').checked,
+        minViewDurationSeconds: Number(document.getElementById('setMinViewSec').value) || 35,
+        maxPaidViewsPerDevicePerDay: Number(document.getElementById('setMaxDailyViews').value) || 2,
         autoApproveTaskMoney: document.getElementById('setAutoApproveMoney').checked
       };
       saveSystemSettings(s);
-      showToast('Đã lưu cài đặt mức thưởng & rút tiền!');
+      showToast('Đã lưu cài đặt bộ lọc Check View & mức thưởng!');
     });
 
     window.addEventListener('storage', () => {

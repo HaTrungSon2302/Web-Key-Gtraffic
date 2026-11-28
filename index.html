@@ -446,8 +446,10 @@
       }
     });
 
-    // Bấm Get Key -> Kiểm tra tài khoản đã duyệt + Lưu lịch sử lấy key hack gì cho Admin Dashboard
-    getKeyForm.addEventListener('submit', (e) => {
+    let currentActiveTaskId = '';
+
+    // Bấm Get Key -> Kiểm tra tài khoản đã duyệt + Gọi API chính thức TrafficSo1 lấy Mã Link Rút Gọn riêng (VD: IQaUW86)
+    getKeyForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const user = getCurrentUser();
       if (!user || user.status !== 'approved') {
@@ -459,27 +461,42 @@
       const game = selectedGameIndex >= 0 ? GAMES_LIST[selectedGameIndex] : null;
       if (!game) return;
 
+      getStartBtn.disabled = true;
+      document.getElementById('getButtonText').textContent = 'Đang khởi tạo Link Rút Gọn...';
+
       const tokenInfo = generateSessionTokenHex();
       const randomKey = generateRandomVipKey();
+      const secretSig = generateTaskSecretSig();
 
       // Tạo trước taskId để gán vào link đích
-      const tempDest = buildDestinationUrl(game, randomKey, '');
+      const tempDest = buildDestinationUrl(game, randomKey, '', secretSig);
       const tempShort = buildShortenerQuickLink(tempDest);
-      const taskRecord = createKeyTaskRecord(user, game, randomKey, tokenInfo.short, tempShort, tempDest);
+      const taskRecord = createKeyTaskRecord(user, game, randomKey, tokenInfo.short, tempShort, tempDest, secretSig);
+      currentActiveTaskId = taskRecord.id;
 
-      // Cập nhật lại URL đích có chứa taskId để khi vượt link xong trang key.html báo về hệ thống
-      const finalDestUrl = buildDestinationUrl(game, randomKey, taskRecord.id);
-      const finalShortUrl = buildShortenerQuickLink(finalDestUrl);
+      // Cập nhật lại URL đích có chứa cả taskId và chữ ký bảo mật sig
+      const finalDestUrl = buildDestinationUrl(game, randomKey, taskRecord.id, secretSig);
+
+      // Gọi trực tiếp API TrafficSo1 để lấy Mã ID Link riêng biệt (VD: trafficso1.com/IQaUW86) và check IP/VPN
+      const apiLinkInfo = await createOfficialTrafficSo1Link(finalDestUrl);
+      const finalShortUrl = apiLinkInfo.shortUrl;
 
       const allTasks = getAllKeyTasks();
       const tIdx = allTasks.findIndex(t => t.id === taskRecord.id);
       if (tIdx !== -1) {
         allTasks[tIdx].destUrl = finalDestUrl;
         allTasks[tIdx].shortUrl = finalShortUrl;
+        allTasks[tIdx].trafficShortId = apiLinkInfo.shortId || '';
+        allTasks[tIdx].userIp = apiLinkInfo.ip || '';
+        allTasks[tIdx].isProxyIp = !!apiLinkInfo.isProxy;
+        allTasks[tIdx].hasKeywordCampaign = apiLinkInfo.hasKeyword !== false;
         saveAllKeyTasks(allTasks);
       }
 
-      document.getElementById('tokenShortId').textContent = tokenInfo.short;
+      getStartBtn.disabled = false;
+      document.getElementById('getButtonText').textContent = 'Get Key';
+
+      document.getElementById('tokenShortId').textContent = apiLinkInfo.shortId ? `${apiLinkInfo.shortId} (${tokenInfo.short})` : tokenInfo.short;
       document.getElementById('tokenStepText').textContent = 'Tiến Trình Vượt Link: 0 / 1';
       document.getElementById('tokenPercentText').textContent = '0%';
       document.getElementById('tokenProgressFill').style.width = '0%';
@@ -488,10 +505,13 @@
 
       startTokenCountdown(APP_CONFIG.tokenTtl || 600);
       document.getElementById('getkeyPopupOverlay').hidden = false;
-      showToast('Đã Tạo Token! Hoàn Thành Vượt Link Để Nhận Key.');
+      showToast('Đã Tạo Link Rút Gọn! Hoàn Thành Vượt Link Để Nhận Key.');
     });
 
     document.getElementById('btnVerifyStep').addEventListener('click', () => {
+      if (currentActiveTaskId) {
+        markTaskShortlinkClicked(currentActiveTaskId);
+      }
       document.getElementById('tokenStepText').textContent = 'Tiến Trình Vượt Link: 1 / 1';
       document.getElementById('tokenPercentText').textContent = '100%';
       document.getElementById('tokenProgressFill').style.width = '100%';

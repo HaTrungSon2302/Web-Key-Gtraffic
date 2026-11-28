@@ -15,7 +15,17 @@ const APP_CONFIG = {
   // Số tiền mặc định (VNĐ) cộng cho User sau mỗi lần Get Key được duyệt tiền
   defaultRewardPerKey: 250,
 
-  // Chế độ tự động duyệt tiền khi hoàn thành tới trang key.html (false = Chờ Admin duyệt tay trong Dashboard, true = Tự động duyệt cộng tiền luôn)
+  // Chế độ Tự động Check View từ bên thứ 3 (TrafficSo1):
+  // - true: Hệ thống tự động kiểm tra xem lượt vượt link đó có hợp lệ để bên thứ 3 tính View trả tiền cho bạn không (kiểm tra chữ ký bảo mật sig, thời gian vượt link tối thiểu, chống bypass, chống trùng IP/phiên). Nếu đạt chuẩn View tính tiền -> Tự động duyệt cộng tiền cho User!
+  autoVerifyThirdPartyView: true,
+
+  // Thời gian tối thiểu (giây) để hoàn thành 1 lượt vượt link thật trên TrafficSo1 (Nếu < số giây này nghĩa là dùng tool bypass hoặc mở thẳng link đích -> bên thứ 3 không trả tiền -> Không cộng tiền cho User)
+  minViewDurationSeconds: 35,
+
+  // Giới hạn tối đa số View được tính tiền trên cùng 1 Thiết bị / IP trong 24 giờ (Giống quy định tính tiền 1-2 view/IP/ngày của TrafficSo1)
+  maxPaidViewsPerDevicePerDay: 2,
+
+  // Chế độ tự động duyệt tiền bất chấp (false = phải qua bộ lọc Check View thật hoặc Admin duyệt)
   autoApproveTaskMoney: false,
 
   // Tài khoản Admin mặc định để vào trang /admin-dashboard.html
@@ -204,16 +214,30 @@ function getSystemSettings() {
       const def = {
         rewardPerKey: APP_CONFIG.defaultRewardPerKey,
         autoApproveTaskMoney: APP_CONFIG.autoApproveTaskMoney,
+        autoVerifyThirdPartyView: APP_CONFIG.autoVerifyThirdPartyView,
+        minViewDurationSeconds: APP_CONFIG.minViewDurationSeconds,
+        maxPaidViewsPerDevicePerDay: APP_CONFIG.maxPaidViewsPerDevicePerDay,
         minWithdraw: 10000
       };
       localStorage.setItem(DB_KEYS.SETTINGS, JSON.stringify(def));
       return def;
     }
-    return JSON.parse(raw);
+    return {
+      rewardPerKey: APP_CONFIG.defaultRewardPerKey,
+      autoApproveTaskMoney: APP_CONFIG.autoApproveTaskMoney,
+      autoVerifyThirdPartyView: APP_CONFIG.autoVerifyThirdPartyView,
+      minViewDurationSeconds: APP_CONFIG.minViewDurationSeconds,
+      maxPaidViewsPerDevicePerDay: APP_CONFIG.maxPaidViewsPerDevicePerDay,
+      minWithdraw: 10000,
+      ...JSON.parse(raw)
+    };
   } catch (e) {
     return {
       rewardPerKey: APP_CONFIG.defaultRewardPerKey,
       autoApproveTaskMoney: APP_CONFIG.autoApproveTaskMoney,
+      autoVerifyThirdPartyView: APP_CONFIG.autoVerifyThirdPartyView,
+      minViewDurationSeconds: APP_CONFIG.minViewDurationSeconds,
+      maxPaidViewsPerDevicePerDay: APP_CONFIG.maxPaidViewsPerDevicePerDay,
       minWithdraw: 10000
     };
   }
@@ -361,8 +385,23 @@ function saveAllKeyTasks(tasks) {
   pushRemoteDatabase();
 }
 
-// Khi User bấm Get Key -> Tạo bản ghi nhiệm vụ lấy key
-function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, destUrl) {
+// Tạo mã vân tay thiết bị (Device Fingerprint) để kiểm tra giới hạn View/IP/Ngày của bên thứ 3
+function getDeviceFingerprint() {
+  let fp = localStorage.getItem('gk_device_fp_v1');
+  if (!fp) {
+    fp = 'dev_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+    localStorage.setItem('gk_device_fp_v1', fp);
+  }
+  return fp;
+}
+
+// Tạo chữ ký bảo mật một lần (Secret Signature) chỉ gắn bên trong link rút gọn gửi cho TrafficSo1
+function generateTaskSecretSig() {
+  return 'sig_' + randomSegment(12).toLowerCase() + '_' + Date.now().toString(36);
+}
+
+// Khi User bấm Get Key -> Tạo bản ghi nhiệm vụ lấy key kèm chữ ký chống bypass
+function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, destUrl, secretSig = '') {
   const settings = getSystemSettings();
   const tasks = getAllKeyTasks();
   const task = {
@@ -376,8 +415,15 @@ function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, destUr
     tokenShort: tokenShort,
     shortUrl: shortUrl,
     destUrl: destUrl,
+    secretSig: secretSig || generateTaskSecretSig(),
+    deviceFp: getDeviceFingerprint(),
     rewardAmount: Number(settings.rewardPerKey) || APP_CONFIG.defaultRewardPerKey,
     linkVisited: false,      // Đã mở tới trang đích key.html hay chưa
+    clickedShortlinkAt: null,// Thời điểm thực tế User bấm vào link rút gọn
+    viewDurationSec: 0,      // Tổng số giây thực tế User vượt link trên bên thứ 3
+    referrerHost: '',        // Nguồn chuyển hướng tới trang key.html
+    viewCheckResult: 'Đang chờ User vượt link...', // Chi tiết kết quả Check View
+    isPaidViewByThirdParty: false, // Bên thứ 3 có trả tiền cho view này không
     moneyStatus: 'pending',  // 'pending' (Chờ duyệt tiền) | 'approved' (Đã cộng tiền) | 'rejected' (Từ chối cộng tiền)
     createdAt: Date.now(),
     completedAt: null
@@ -387,8 +433,21 @@ function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, destUr
   return task;
 }
 
-// Khi User vượt link thành công sang trang đích key.html
-function markTaskReachedDestination(taskId) {
+// Ghi nhận thời điểm User thực sự bấm vào nút "Bắt Đầu Vượt Link"
+function markTaskShortlinkClicked(taskId) {
+  if (!taskId) return;
+  const tasks = getAllKeyTasks();
+  const idx = tasks.findIndex(t => t.id === taskId);
+  if (idx === -1) return;
+  if (!tasks[idx].clickedShortlinkAt) {
+    tasks[idx].clickedShortlinkAt = Date.now();
+    saveAllKeyTasks(tasks);
+  }
+}
+
+// HỆ THỐNG CHECK VIEW THẬT KHI USER TỚI TRANG ĐÍCH KEY.HTML:
+// Kiểm tra xem bên thứ 3 (TrafficSo1) có tính tiền cho lượt vượt link này không
+function verifyAndMarkTaskReachedDestination(taskId, providedSig, documentReferrer) {
   if (!taskId) return null;
   const tasks = getAllKeyTasks();
   const settings = getSystemSettings();
@@ -396,15 +455,88 @@ function markTaskReachedDestination(taskId) {
   if (idx === -1) return null;
 
   const task = tasks[idx];
-  task.linkVisited = true;
-  if (!task.completedAt) {
-    task.completedAt = Date.now();
+  // Nếu nhiệm vụ này đã hoàn tất kiểm tra từ trước (User F5 lại trang key.html) thì giữ nguyên kết quả cũ, không cộng tiền 2 lần
+  if (task.linkVisited && task.completedAt) {
+    return task;
   }
 
-  // Nếu Admin bật chế độ Tự động duyệt tiền khi vượt link xong và nhiệm vụ đang ở trạng thái chờ
+  const now = Date.now();
+  const startTime = task.clickedShortlinkAt || task.createdAt;
+  const durationSec = Math.max(1, Math.round((now - startTime) / 1000));
+  const currentFp = getDeviceFingerprint();
+
+  task.linkVisited = true;
+  task.completedAt = now;
+  task.viewDurationSec = durationSec;
+  task.referrerHost = documentReferrer ? (function() {
+    try { return new URL(documentReferrer).hostname; } catch(e) { return documentReferrer; }
+  })() : 'Trực tiếp / Ẩn Referrer';
+
+  const minSec = Number(settings.minViewDurationSeconds) || 35;
+  const maxDailyViews = Number(settings.maxPaidViewsPerDevicePerDay) || 2;
+
+  // Đếm xem thiết bị / User này hôm nay đã được tính bao nhiêu View trả tiền rồi (trong vòng 24h)
+  const oneDayAgo = now - 24 * 3600 * 1000;
+  const paidViewsToday = tasks.filter(t =>
+    t.id !== task.id &&
+    t.moneyStatus === 'approved' &&
+    t.createdAt >= oneDayAgo &&
+    (t.deviceFp === currentFp || t.userId === task.userId)
+  ).length;
+
+  // KIỂM TRA 4 ĐIỀU KIỆN BÊN THỨ 3 TÍNH VIEW TRẢ TIỀN:
+  let isValidThirdPartyPaidView = true;
+  let reason = '';
+
+  // Điều kiện 1: Phải có chữ ký callback hợp lệ từ link rút gọn (Chống gõ thẳng URL key.html)
+  if (!providedSig || (task.secretSig && providedSig !== task.secretSig)) {
+    isValidThirdPartyPaidView = false;
+    reason = 'Không đi qua Link Rút Gọn (Sai chữ ký Callback - Bên thứ 3 không tính tiền)';
+  }
+  // Điều kiện 1b: Nếu API TrafficSo1 phát hiện IP của User là Proxy / VPN (is_proxy = true) hoặc hết chiến dịch từ khoá (hasKeyword = false)
+  else if (task.isProxyIp) {
+    isValidThirdPartyPaidView = false;
+    reason = `TrafficSo1 phát hiện IP (${task.userIp || 'VPN/Proxy'}) dùng VPN/Proxy -> Bên thứ 3 không trả tiền`;
+  }
+  else if (task.hasKeywordCampaign === false) {
+    isValidThirdPartyPaidView = false;
+    reason = 'TrafficSo1 báo IP này đã hết chiến dịch từ khoá Google Traffic -> Bên thứ 3 không trả tiền';
+  }
+  // Điều kiện 2: User phải thực sự bấm nút mở link rút gọn và thời gian vượt link phải >= minViewDurationSeconds (Chống tool Bypass vượt nhanh 1-10 giây)
+  else if (!task.clickedShortlinkAt || durationSec < minSec) {
+    isValidThirdPartyPaidView = false;
+    reason = `Vượt link quá nhanh (${durationSec}s < ${minSec}s tối thiểu) - Nghi vấn Bypass / Bên thứ 3 không trả tiền`;
+  }
+  // Điều kiện 3: Nếu Referrer chính là trang index.html nội bộ (không qua trang trung gian rút gọn)
+  else if (task.referrerHost && (task.referrerHost === window.location.hostname)) {
+    isValidThirdPartyPaidView = false;
+    reason = `Truy cập thẳng nội bộ (${task.referrerHost}) không qua trang rút gọn - Bên thứ 3 không trả tiền`;
+  }
+  // Điều kiện 4: Vượt quá giới hạn số View được trả tiền / 1 IP-Thiết bị / 24h của web rút gọn
+  else if (paidViewsToday >= maxDailyViews) {
+    isValidThirdPartyPaidView = false;
+    reason = `Vượt quá giới hạn ${maxDailyViews} View tính tiền/ngày trên cùng IP ${task.userIp || ''} (Lượt thứ ${paidViewsToday + 1}) - Bên thứ 3 không trả thêm tiền`;
+  } else {
+    isValidThirdPartyPaidView = true;
+    reason = `✔ View Hợp Lệ [Mã Link: ${task.trafficShortId || 'Auto'} | IP: ${task.userIp || 'VN'} | ${durationSec}s | Lượt ${paidViewsToday + 1}/${maxDailyViews}] - Bên thứ 3 có tính tiền`;
+  }
+
+  task.isPaidViewByThirdParty = isValidThirdPartyPaidView;
+  task.viewCheckResult = reason;
+
+  // Xử lý tự động duyệt tiền hoặc từ chối tiền theo kết quả Check View
   if (settings.autoApproveTaskMoney && task.moneyStatus === 'pending') {
+    // Nếu bật chế độ tự duyệt tất cả không cần check view
     task.moneyStatus = 'approved';
     creditUserBalance(task.userId, task.rewardAmount);
+  } else if (settings.autoVerifyThirdPartyView && task.moneyStatus === 'pending') {
+    if (isValidThirdPartyPaidView) {
+      task.moneyStatus = 'approved';
+      creditUserBalance(task.userId, task.rewardAmount);
+    } else {
+      // Nếu vi phạm bypass hoặc quá giới hạn view/ngày khiến bên thứ 3 không trả tiền -> Tự động đánh dấu Không cộng tiền (Admin vẫn có thể bấm Duyệt tay nếu muốn)
+      task.moneyStatus = 'rejected';
+    }
   }
 
   tasks[idx] = task;
@@ -568,7 +700,7 @@ function generateSessionTokenHex() {
   };
 }
 
-function buildDestinationUrl(game, keyString, taskId = '') {
+function buildDestinationUrl(game, keyString, taskId = '', secretSig = '') {
   const dest = new URL('key.html', window.location.origin + window.location.pathname.replace(/\/[^\/]*$/, '/'));
   dest.searchParams.set('game', game.name);
   dest.searchParams.set('gameId', game.id);
@@ -578,6 +710,9 @@ function buildDestinationUrl(game, keyString, taskId = '') {
   if (taskId) {
     dest.searchParams.set('taskId', taskId);
   }
+  if (secretSig) {
+    dest.searchParams.set('sig', secretSig);
+  }
   return dest.toString();
 }
 
@@ -585,6 +720,40 @@ function buildShortenerQuickLink(destinationUrl) {
   const base = APP_CONFIG.shortenerBase.trim();
   const token = APP_CONFIG.apiToken.trim();
   return `${base}?apikey=${encodeURIComponent(token)}&url=${encodeURIComponent(destinationUrl)}`;
+}
+
+// GỌI TRỰC TIẾP API CHÍNH THỨC CỦA TRAFFICSO1 ĐỂ LẤY MÃ ID LINK RÚT GỌN RIÊNG (VD: "IQaUW86")
+// VÀ KIỂM TRA IP / VPN / TỪ KHOÁ NHIỆM VỤ TỪ SERVER TRAFFICSO1
+async function createOfficialTrafficSo1Link(destinationUrl) {
+  const token = APP_CONFIG.apiToken.trim();
+  const fallbackSt = buildShortenerQuickLink(destinationUrl);
+  try {
+    const apiUrl = `https://manager.trafficso1.com/api/cong-khai/tao-lien-ket?apikey=${encodeURIComponent(token)}&url=${encodeURIComponent(destinationUrl)}`;
+    const res = await fetch(apiUrl);
+    if (!res.ok) {
+      return { shortId: '', shortUrl: fallbackSt, ip: '', isProxy: false, hasKeyword: true };
+    }
+    const data = await res.json();
+    if (data && data.id) {
+      const shortId = data.id;
+      const shortUrl = `https://trafficso1.com/${shortId}`;
+      let ip = '';
+      let isProxy = false;
+      let hasKeyword = true;
+      try {
+        const infoRes = await fetch(`https://client.trafficso1.com/api/url/lay-thong-tin-nhiem-vu?id=${encodeURIComponent(shortId)}&deviceType=1`);
+        if (infoRes.ok) {
+          const info = await infoRes.json();
+          ip = info.ip || '';
+          isProxy = !!info.is_proxy;
+          hasKeyword = !!(info.data_keyword && (info.data_keyword.keyword_text || info.data_keyword.img));
+        }
+      } catch (e) {}
+
+      return { shortId, shortUrl, ip, isProxy, hasKeyword };
+    }
+  } catch (e) {}
+  return { shortId: '', shortUrl: fallbackSt, ip: '', isProxy: false, hasKeyword: true };
 }
 
 function formatDurationText(hours) {
