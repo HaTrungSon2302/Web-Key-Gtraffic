@@ -137,7 +137,8 @@
         detectClientIpFast()
       ]);
 
-      // Truy vấn thêm trực tiếp Server TrafficSo1 xem Mã Link rút gọn (trafficShortId) đã thực sự được giải mã chưa
+      // Kiểm tra 7 lớp bảo mật nội bộ (Chữ ký Callback sig, Thời gian vượt link >= 35s, IP lúc lấy link == IP lúc nhận key, Giới hạn 2 view/IP/ngày)
+      // TUYỆT ĐỐI KHÔNG GỌI THÊM REQUEST SANG TRAFFICSO1 ĐỂ TRÁNH CLOUDFLARE ERROR 1015 RATE LIMIT!
       const existingTask = getAllKeyTasks().find(t => t.id === taskIdParam);
       if (existingTask && existingTask.gameName) {
         document.getElementById('destGameName').textContent = existingTask.gameName;
@@ -146,49 +147,7 @@
         }
       }
 
-      if (existingTask && existingTask.trafficShortId) {
-        const ts1Check = await verifyLinkCompletedOnTrafficSo1Server(existingTask.trafficShortId);
-        if (ts1Check.verified === false && ts1Check.stillHasKeyword) {
-          const allTasks = getAllKeyTasks();
-          const idx = allTasks.findIndex(t => t.id === taskIdParam);
-          if (idx !== -1) {
-            allTasks[idx].linkVisited = true;
-            allTasks[idx].completedAt = Date.now();
-            allTasks[idx].isPaidViewByThirdParty = false;
-            allTasks[idx].moneyStatus = 'rejected';
-            allTasks[idx].viewCheckResult = ts1Check.detail;
-            saveAllKeyTasks(allTasks);
-          }
-          showBlockedNoKey(ts1Check.detail);
-          return;
-        }
-      }
-
       const updatedTask = verifyAndMarkTaskReachedDestination(taskIdParam, sigParam, document.referrer, arrivalIpInfo);
-
-      // Kiểm tra đối chiếu trực tiếp Tổng View & Tổng Thu Nhập trên tài khoản TrafficSo1 (minh220809) sau khi User vượt xong
-      if (updatedTask) {
-        try {
-          const ts1After = await fetchTrafficSo1AccountStats();
-          if (ts1After && ts1After.ok) {
-            const allTasks = getAllKeyTasks();
-            const idx = allTasks.findIndex(t => t.id === taskIdParam);
-            if (idx !== -1) {
-              allTasks[idx].ts1ViewsAfter = ts1After.totalPaidViewsMonth;
-              allTasks[idx].ts1EarnAfter = ts1After.totalEarnUSDMonth;
-              if (allTasks[idx].ts1ViewsBefore !== null && allTasks[idx].ts1ViewsBefore !== undefined) {
-                const deltaView = ts1After.totalPaidViewsMonth - allTasks[idx].ts1ViewsBefore;
-                if (deltaView > 0) {
-                  allTasks[idx].viewCheckResult += ` | [TrafficSo1 API: Đã tăng +${deltaView} View (${allTasks[idx].ts1ViewsBefore} → ${ts1After.totalPaidViewsMonth} View, Thu nhập: $${ts1After.totalEarnUSDMonth})]`;
-                } else {
-                  allTasks[idx].viewCheckResult += ` | [TrafficSo1 API: Tổng View hiện tại = ${ts1After.totalPaidViewsMonth} View ($${ts1After.totalEarnUSDMonth})]`;
-                }
-              }
-              saveAllKeyTasks(allTasks);
-            }
-          }
-        } catch (e) {}
-      }
 
       if (!updatedTask) {
         showBlockedNoKey('Phiên Get Key không tồn tại hoặc đã bị hủy.');

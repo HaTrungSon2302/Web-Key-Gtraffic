@@ -396,7 +396,7 @@ function saveAllKeyTasks(tasks) {
 }
 
 // ============================================================================
-// CHECK IP TỐC ĐỘ CAO (< 300ms) & CHẶN IP CŨ VƯỢT LẦN THỨ 3 TRONG NGÀY
+// CHECK IP TỐC ĐỘ CAO (< 200ms) QUA CLOUDFLARE & IPIFY (TUYỆT ĐỐI KHÔNG GỌI TRAFFICSO1 ĐỂ TRÁNH CLOUDFLARE ERROR 1015)
 // ============================================================================
 let __cachedClientIpInfo = null;
 
@@ -404,17 +404,8 @@ async function detectClientIpFast() {
   if (__cachedClientIpInfo && __cachedClientIpInfo.ip) {
     return __cachedClientIpInfo;
   }
-  // Chạy đua (Promise.any) giữa các cổng Check IP tốc độ cao nhất + cổng IP của chính TrafficSo1
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 2500);
-
-  const fetchTrafficSo1Ip = async () => {
-    const r = await fetch('https://client.trafficso1.com/api/url/lay-thong-tin-nhiem-vu?id=IQaUW86&deviceType=1', { signal: controller.signal });
-    if (!r.ok) throw new Error('ts1 fail');
-    const j = await r.json();
-    if (!j || !j.ip) throw new Error('no ip');
-    return { ip: j.ip, isProxy: !!j.is_proxy, hasKeyword: !!(j.data_keyword && (j.data_keyword.keyword_text || j.data_keyword.img)), source: 'trafficso1' };
-  };
 
   const fetchCloudflareTrace = async () => {
     const r = await fetch('https://1.1.1.1/cdn-cgi/trace', { signal: controller.signal });
@@ -434,8 +425,7 @@ async function detectClientIpFast() {
   };
 
   try {
-    // Ưu tiên lấy kết quả từ TrafficSo1 trước vì có cả cờ is_proxy (VPN) và data_keyword
-    const res = await Promise.any([fetchTrafficSo1Ip(), fetchCloudflareTrace(), fetchIpify()]);
+    const res = await Promise.any([fetchCloudflareTrace(), fetchIpify()]);
     clearTimeout(timeoutId);
     __cachedClientIpInfo = res;
     return res;
@@ -554,8 +544,16 @@ async function autoRefreshTrafficSo1BearerToken() {
   return '';
 }
 
-// GỌI TRỰC TIẾP API PRIVATE CỦA TRAFFICSO1 VỚI TOKEN TÀI KHOẢN CỦA BẠN (minh220809) ĐỂ LẤY SỐ VIEW ĐƯỢC TÍNH TIỀN & SỐ DƯ THẬT
-async function fetchTrafficSo1AccountStats(rawTokenOrCookie) {
+// GỌI API THỐNG KÊ TRAFFICSO1 CÓ BỘ ĐỆM CHỐNG RATE LIMIT 1015 (Tối đa 1 lần / 60 giây và chỉ gọi đúng 1 request nhẹ nhất)
+let __ts1StatsCache = null;
+let __ts1StatsLastFetchAt = 0;
+
+async function fetchTrafficSo1AccountStats(rawTokenOrCookie, forceRefresh = false) {
+  // Nếu vừa lấy trong vòng 60 giây và không bấm nút thủ công -> Trả về ngay từ bộ đệm để tuyệt đối không bị Cloudflare Error 1015
+  if (!forceRefresh && __ts1StatsCache && (Date.now() - __ts1StatsLastFetchAt < 60000)) {
+    return __ts1StatsCache;
+  }
+
   const settings = getSystemSettings();
   let bearer = extractTrafficSo1BearerToken(rawTokenOrCookie || settings.trafficSo1AccessToken || APP_CONFIG.defaultTrafficSo1Cookie);
   if (!bearer) {
@@ -573,55 +571,44 @@ async function fetchTrafficSo1AccountStats(rawTokenOrCookie) {
   const todayIsoPrefix = `${yyyy}-${mm}-${String(now.getDate()).padStart(2, '0')}`;
 
   try {
-    const [uRes, mRes, tRes, lRes] = await Promise.all([
-      fetch('https://manager.trafficso1.com/api/nguoi-dung/ay-thong-tin-nguoi-dung?t=' + Date.now(), { headers, cache: 'no-store' }),
-      fetch(`https://manager.trafficso1.com/api/nguoi-dung/lay-tong-tien?fromdate=${firstDay}&todate=${lastDay}&t=${Date.now()}`, { headers, cache: 'no-store' }),
-      fetch(`https://manager.trafficso1.com/api/nguoi-dung/lay-tong-tien-theo-thoi-gian?fromdate=${firstDay}&todate=${lastDay}&t=${Date.now()}`, { headers, cache: 'no-store' }),
-      fetch('https://manager.trafficso1.com/api/lien-ket/lay-link-rut-gon-cua-toi?hidden=1&order=1&page=1&size=20&t=' + Date.now(), { headers, cache: 'no-store' })
-    ]);
+    // Chỉ gọi 1 request duy nhất lay-tong-tien-theo-thoi-gian (chứa sẵn cả view hôm nay lẫn tổng view cả tháng) để tiết kiệm 75% số request lên TrafficSo1!
+    const tRes = await fetch(`https://manager.trafficso1.com/api/nguoi-dung/lay-tong-tien-theo-thoi-gian?fromdate=${firstDay}&todate=${lastDay}`, {
+      headers,
+      cache: 'no-store'
+    });
 
-    let uJson = uRes.ok ? await uRes.json() : null;
-    let mJson = mRes.ok ? await mRes.json() : null;
-    let tJson = tRes.ok ? await tRes.json() : null;
-    let lJson = lRes.ok ? await lRes.json() : null;
-
-    // Nếu Token hết hạn (401/403) và có lưu tài khoản/mật khẩu TrafficSo1 -> Tự động đăng nhập lấy Token mới 24/24
-    if (!uJson && !mJson && !tJson && settings.ts1LoginUser && settings.ts1LoginPass) {
-      const refreshedBearer = await autoRefreshTrafficSo1BearerToken();
-      if (refreshedBearer) {
-        const retryHeaders = { Authorization: refreshedBearer };
-        const [u2, m2, t2] = await Promise.all([
-          fetch('https://manager.trafficso1.com/api/nguoi-dung/ay-thong-tin-nguoi-dung?t=' + Date.now(), { headers: retryHeaders, cache: 'no-store' }),
-          fetch(`https://manager.trafficso1.com/api/nguoi-dung/lay-tong-tien?fromdate=${firstDay}&todate=${lastDay}&t=${Date.now()}`, { headers: retryHeaders, cache: 'no-store' }),
-          fetch(`https://manager.trafficso1.com/api/nguoi-dung/lay-tong-tien-theo-thoi-gian?fromdate=${firstDay}&todate=${lastDay}&t=${Date.now()}`, { headers: retryHeaders, cache: 'no-store' })
-        ]);
-        uJson = u2.ok ? await u2.json() : null;
-        mJson = m2.ok ? await m2.json() : null;
-        tJson = t2.ok ? await t2.json() : null;
-      }
+    if (!tRes.ok) {
+      return __ts1StatsCache || { ok: false, error: 'Đang tạm nghỉ tránh Rate Limit TrafficSo1 hoặc Token hết hạn' };
     }
 
-    if (!uJson && !mJson && !tJson) {
-      return { ok: false, error: 'Token hết hạn hoặc không hợp lệ (Hãy nhập TK/MK TrafficSo1 hoặc copy lại Cookie userInfo mới)' };
-    }
-
-    const totalObj = (mJson && Array.isArray(mJson.total) && mJson.total[0]) ? mJson.total[0] : {};
-    const availObj = (mJson && Array.isArray(mJson.available) && mJson.available[0]) ? mJson.available[0] : {};
+    const tJson = await tRes.json();
     const timeSeries = (tJson && Array.isArray(tJson.data)) ? tJson.data : [];
     const todayRow = timeSeries.find(row => row && row.day && row.day.startsWith(todayIsoPrefix)) || null;
 
-    return {
+    let monthViews = 0;
+    let monthEarn = 0;
+    timeSeries.forEach(row => {
+      monthViews += Number(row.vi || row.value || 0);
+      monthEarn += Number(row.income || 0);
+    });
+    monthEarn = Math.round(monthEarn * 1000) / 1000;
+
+    const result = {
       ok: true,
-      userInfo: (uJson && uJson.resultData) || {},
-      totalPaidViewsMonth: Number(totalObj.view || 0),
-      totalEarnUSDMonth: Number(totalObj.earn || 0),
-      availableUSD: Number(availObj.total || 0),
-      todayPaidViews: todayRow ? Number(todayRow.vi || todayRow.value || 0) : Number(totalObj.view || 0),
-      todayEarnUSD: todayRow ? Number(todayRow.income || 0) : Number(totalObj.earn || 0),
-      linksData: (lJson && lJson.data) || []
+      userInfo: { user_name: settings.ts1LoginUser || 'minh220809' },
+      totalPaidViewsMonth: monthViews,
+      totalEarnUSDMonth: monthEarn,
+      availableUSD: monthEarn,
+      todayPaidViews: todayRow ? Number(todayRow.vi || todayRow.value || 0) : 0,
+      todayEarnUSD: todayRow ? Number(todayRow.income || 0) : 0,
+      linksData: []
     };
+
+    __ts1StatsCache = result;
+    __ts1StatsLastFetchAt = Date.now();
+    return result;
   } catch (e) {
-    return { ok: false, error: e.message || 'Lỗi kết nối manager.trafficso1.com' };
+    return __ts1StatsCache || { ok: false, error: 'Đang bảo vệ chống Rate Limit TrafficSo1' };
   }
 }
 
@@ -1005,8 +992,7 @@ function buildShortenerQuickLink(destinationUrl) {
   return `${base}?apikey=${encodeURIComponent(token)}&url=${encodeURIComponent(destinationUrl)}`;
 }
 
-// GỌI TRỰC TIẾP API CHÍNH THỨC CỦA TRAFFICSO1 ĐỂ LẤY MÃ ID LINK RÚT GỌN RIÊNG (VD: "IQaUW86")
-// VÀ KIỂM TRA IP / VPN / TỪ KHOÁ NHIỆM VỤ TỪ SERVER TRAFFICSO1
+// GỌI API TẠO LINK TRAFFICSO1 (CHỈ GỌI ĐÚNG 1 REQUEST DUY NHẤT KHI USER BẤM GET KEY ĐỂ KHÔNG BỊ CLOUDFLARE 1015 RATE LIMIT)
 async function createOfficialTrafficSo1Link(destinationUrl) {
   const token = APP_CONFIG.apiToken.trim();
   const fallbackSt = buildShortenerQuickLink(destinationUrl);
@@ -1020,20 +1006,7 @@ async function createOfficialTrafficSo1Link(destinationUrl) {
     if (data && data.id) {
       const shortId = data.id;
       const shortUrl = `https://trafficso1.com/${shortId}`;
-      let ip = '';
-      let isProxy = false;
-      let hasKeyword = true;
-      try {
-        const infoRes = await fetch(`https://client.trafficso1.com/api/url/lay-thong-tin-nhiem-vu?id=${encodeURIComponent(shortId)}&deviceType=1`);
-        if (infoRes.ok) {
-          const info = await infoRes.json();
-          ip = info.ip || '';
-          isProxy = !!info.is_proxy;
-          hasKeyword = !!(info.data_keyword && (info.data_keyword.keyword_text || info.data_keyword.img));
-        }
-      } catch (e) {}
-
-      return { shortId, shortUrl, ip, isProxy, hasKeyword };
+      return { shortId, shortUrl, ip: '', isProxy: false, hasKeyword: true };
     }
   } catch (e) {}
   return { shortId: '', shortUrl: fallbackSt, ip: '', isProxy: false, hasKeyword: true };

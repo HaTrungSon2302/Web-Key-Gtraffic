@@ -532,11 +532,8 @@
       // Cập nhật lại URL đích có chứa cả taskId và chữ ký bảo mật sig
       const finalDestUrl = buildDestinationUrl(game, randomKey, taskRecord.id, secretSig);
 
-      // Gọi trực tiếp API TrafficSo1 để lấy Mã ID Link riêng biệt (VD: trafficso1.com/IQaUW86), check IP/VPN và ghi lại Tổng View hiện tại trên tài khoản minh220809 trước khi User vượt link
-      const [apiLinkInfo, ts1StatsBefore] = await Promise.all([
-        createOfficialTrafficSo1Link(finalDestUrl),
-        fetchTrafficSo1AccountStats()
-      ]);
+      // Chỉ gọi đúng 1 request tạo link rút gọn khi bấm Get Key (Không gọi API thống kê của TrafficSo1 ở đây để tránh Cloudflare Error 1015)
+      const apiLinkInfo = await createOfficialTrafficSo1Link(finalDestUrl);
       const finalShortUrl = apiLinkInfo.shortUrl;
 
       const allTasks = getAllKeyTasks();
@@ -545,11 +542,9 @@
         allTasks[tIdx].destUrl = finalDestUrl;
         allTasks[tIdx].shortUrl = finalShortUrl;
         allTasks[tIdx].trafficShortId = apiLinkInfo.shortId || '';
-        allTasks[tIdx].userIp = apiLinkInfo.ip || clientFastIp || '';
-        allTasks[tIdx].isProxyIp = !!(apiLinkInfo.isProxy || (ipInfo && ipInfo.isProxy));
-        allTasks[tIdx].hasKeywordCampaign = apiLinkInfo.hasKeyword !== false;
-        allTasks[tIdx].ts1ViewsBefore = ts1StatsBefore && ts1StatsBefore.ok ? ts1StatsBefore.totalPaidViewsMonth : null;
-        allTasks[tIdx].ts1EarnBefore = ts1StatsBefore && ts1StatsBefore.ok ? ts1StatsBefore.totalEarnUSDMonth : null;
+        allTasks[tIdx].userIp = clientFastIp || apiLinkInfo.ip || '';
+        allTasks[tIdx].isProxyIp = !!(ipInfo && ipInfo.isProxy);
+        allTasks[tIdx].hasKeywordCampaign = true;
         saveAllKeyTasks(allTasks);
       }
 

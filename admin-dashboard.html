@@ -723,11 +723,11 @@
       showToast('Kết nối trực tiếp tài khoản TrafficSo1 thành công!');
     });
 
-    async function refreshTrafficSo1LiveBanner() {
+    async function refreshTrafficSo1LiveBanner(forceRefresh = false) {
       const sumEl = document.getElementById('ts1LiveSummary');
       const userEl = document.getElementById('ts1LiveUser');
       if (!sumEl) return;
-      const res = await fetchTrafficSo1AccountStats();
+      const res = await fetchTrafficSo1AccountStats(null, forceRefresh);
       if (!res.ok) {
         sumEl.innerHTML = `<span style="color:#ffb6c4;">⚠ ${res.error}</span>`;
         return;
@@ -737,25 +737,27 @@
         • View Tính Tiền Hôm Nay (28/11): <strong style="color:#54e4ff;font-size:0.95rem;">${res.todayPaidViews} View</strong> (Thu nhập hôm nay: <strong style="color:#8ee7c7;">$${res.todayEarnUSD}</strong>)
         &nbsp;|&nbsp;
         • Tổng View Tính Tiền Tháng Này: <strong style="color:#54e4ff;font-size:0.95rem;">${res.totalPaidViewsMonth} View</strong> (Số dư khả dụng: <strong style="color:#ffe699;">$${res.availableUSD}</strong>)
+        <span style="font-size:0.72rem;color:#94a3b8;margin-left:6px;">(Tự động cache 60s chống Cloudflare 1015)</span>
       `;
     }
 
-    document.getElementById('btnRefreshTs1Live').addEventListener('click', () => {
-      autoSyncAllAdminDataNow(true);
+    document.getElementById('btnRefreshTs1Live').addEventListener('click', async () => {
+      await refreshTrafficSo1LiveBanner(true);
+      await autoSyncAllAdminDataNow(true);
       showToast('Đã đồng bộ toàn bộ dữ liệu Admin & TrafficSo1!');
     });
 
-    // TỰ ĐỘNG CẬP NHẬT TOÀN BỘ DỮ LIỆU CỦA TAB ADMIN 1 GIÂY 1 LẦN (1000ms) MÀ KHÔNG CẦN LOAD LẠI WEB
+    // TỰ ĐỘNG CẬP NHẬT DỮ LIỆU DATABASE NỘI BỘ 1 GIÂY 1 LẦN (1000ms)
+    // NHƯNG CHỈ GỌI API TRAFFICSO1 TỐI ĐA 60 GIÂY 1 LẦN ĐỂ TUYỆT ĐỐI KHÔNG BỊ CLOUDFLARE ERROR 1015 (25 req/s)
     let __adminAutoRefreshRunning = false;
     async function autoSyncAllAdminDataNow(manual = false) {
       if (!isAdminLogged() || __adminAutoRefreshRunning) return;
       __adminAutoRefreshRunning = true;
       const syncTextEl = document.getElementById('liveSyncText');
       try {
-        await Promise.all([
-          pullRemoteDatabase(true),
-          refreshTrafficSo1LiveBanner()
-        ]);
+        await pullRemoteDatabase(true);
+        // refreshTrafficSo1LiveBanner(false) dùng cache 60 giây nên không gửi request thừa lên trafficso1.com
+        await refreshTrafficSo1LiveBanner(false);
         renderAdminAll(manual);
         if (syncTextEl) {
           const nowStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
