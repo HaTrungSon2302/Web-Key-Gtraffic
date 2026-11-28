@@ -865,3 +865,46 @@ body {
   height: 100%;
   object-fit: cover;
 }
+
+/* Nút chuyển tab Đăng Nhập / Đăng Ký đều nhau tuyệt đối */
+.auth-tabs-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 18px;
+  background: rgba(8, 15, 28, 0.65);
+  padding: 5px;
+  border-radius: 12px;
+  border: 1px solid rgba(220, 232, 248, 0.22);
+}
+
+.auth-tab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 40px;
+  margin: 0 !important;
+  padding: 0 12px !important;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.auth-tab-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.auth-tab-btn.is-active {
+  background: linear-gradient(110deg, #2563eb, #04b5cf);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(4, 181, 207, 0.28);
+}
+

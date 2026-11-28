@@ -45,11 +45,11 @@
               <p class="key-subtitle" id="authSubtitle">Bạn Cần Đăng Ký &amp; Được Admin Duyệt Tài Khoản Mới Có Thể Get Key.</p>
 
               <!-- Nút chuyển tab Đăng nhập / Đăng ký -->
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:18px;background:rgba(8,15,28,0.6);padding:5px;border-radius:12px;border:1px solid rgba(220,232,248,0.2);">
-                <button type="button" id="tabBtnLogin" class="primary" style="margin-top:0;min-height:38px;padding:8px;font-size:0.88rem;border-radius:9px;">
+              <div class="auth-tabs-bar">
+                <button type="button" id="tabBtnLogin" class="auth-tab-btn is-active">
                   Đăng Nhập
                 </button>
-                <button type="button" id="tabBtnRegister" class="action" style="min-height:38px;padding:8px;font-size:0.88rem;border:0;border-radius:9px;">
+                <button type="button" id="tabBtnRegister" class="auth-tab-btn">
                   Đăng Ký Mới
                 </button>
               </div>
@@ -299,13 +299,13 @@
     function setAuthMode(mode) {
       authMode = mode;
       if (mode === 'login') {
-        tabBtnLogin.className = 'primary';
-        tabBtnRegister.className = 'action';
+        tabBtnLogin.classList.add('is-active');
+        tabBtnRegister.classList.remove('is-active');
         document.getElementById('authTitle').textContent = 'Đăng Nhập Tài Khoản';
         document.getElementById('btnSubmitAuthText').textContent = 'Đăng Nhập Ngay';
       } else {
-        tabBtnRegister.className = 'primary';
-        tabBtnLogin.className = 'action';
+        tabBtnRegister.classList.add('is-active');
+        tabBtnLogin.classList.remove('is-active');
         document.getElementById('authTitle').textContent = 'Đăng Ký Tài Khoản Mới';
         document.getElementById('btnSubmitAuthText').textContent = 'Đăng Ký Tài Khoản (Chờ Admin Duyệt)';
       }
