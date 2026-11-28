@@ -494,25 +494,30 @@ function saveAllKeyTasks(tasks) {
 }
 
 // ============================================================================
-// CHECK IP TỐC ĐỘ SIÊU TỐC (0ms CACHE + <50ms WEBRTC STUN + MULTI-CDN EDGE)
+// CHECK IP TỐC ĐỘ SIÊU TỐC — BẮT BUỘC CHỈ LẤY IPv4 DẠNG SỐ (VD: 171.236.56.12)
 // ============================================================================
-const IP_CACHE_KEY = 'gk_fast_client_ip_cache_v1';
+const IP_CACHE_KEY = 'gk_fast_client_ipv4_cache_v2';
+
+function isValidIPv4Numeric(ipStr) {
+  return /^([0-9]{1,3}\.){3}[0-9]{1,3}$/.test(String(ipStr || '').trim());
+}
+
 let __cachedClientIpInfo = (function() {
   try {
     const raw = sessionStorage.getItem(IP_CACHE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && parsed.ip) return parsed;
+      if (parsed && isValidIPv4Numeric(parsed.ip)) return parsed;
     }
   } catch (e) {}
   return null;
 })();
 
 function getInstantCachedIp() {
-  return (__cachedClientIpInfo && __cachedClientIpInfo.ip) ? __cachedClientIpInfo.ip : '';
+  return (__cachedClientIpInfo && isValidIPv4Numeric(__cachedClientIpInfo.ip)) ? __cachedClientIpInfo.ip : '';
 }
 
-// 1. Lấy IP Public trực tiếp qua WebRTC STUN Google (< 40-80ms, không qua HTTP)
+// 1. Lấy IPv4 Public trực tiếp qua WebRTC STUN Google (< 40-80ms)
 function detectPublicIpViaWebRTC() {
   return new Promise((resolve, reject) => {
     const RTCPeer = window.RTCPeerConnection || window.webkitRTCPeerConnection || window.mozRTCPeerConnection;
@@ -533,11 +538,11 @@ function detectPublicIpViaWebRTC() {
       pc.onicecandidate = (e) => {
         if (!e || !e.candidate || !e.candidate.candidate || settled) return;
         const cand = e.candidate.candidate;
-        // Tìm IPv4 public (bỏ qua dải LAN 10.x, 192.168.x, 172.16-31.x, 127.x)
         const matches = cand.match(/([0-9]{1,3}(\.[0-9]{1,3}){3})/g);
         if (matches) {
           for (const ip of matches) {
             if (
+              isValidIPv4Numeric(ip) &&
               !ip.startsWith('10.') &&
               !ip.startsWith('192.168.') &&
               !ip.startsWith('127.') &&
@@ -561,55 +566,54 @@ function detectPublicIpViaWebRTC() {
 }
 
 async function detectClientIpFast(forceFresh = false) {
-  if (!forceFresh && __cachedClientIpInfo && __cachedClientIpInfo.ip) {
+  if (!forceFresh && __cachedClientIpInfo && isValidIPv4Numeric(__cachedClientIpInfo.ip)) {
     return __cachedClientIpInfo;
   }
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 1500);
   const ts = Date.now();
 
-  const fetchCloudflareCom = async () => {
-    const r = await fetch('https://www.cloudflare.com/cdn-cgi/trace?t=' + ts, { signal: controller.signal, cache: 'no-store' });
-    if (!r.ok) throw new Error('cf1 fail');
-    const txt = await r.text();
-    const m = txt.match(/ip=([^\r\n]+)/);
-    if (!m) throw new Error('no ip');
-    return { ip: m[1].trim(), isProxy: false, hasKeyword: true, source: 'cf-com' };
-  };
-
-  const fetchOneOne = async () => {
-    const r = await fetch('https://1.1.1.1/cdn-cgi/trace?t=' + ts, { signal: controller.signal, cache: 'no-store' });
-    if (!r.ok) throw new Error('cf2 fail');
-    const txt = await r.text();
-    const m = txt.match(/ip=([^\r\n]+)/);
-    if (!m) throw new Error('no ip');
-    return { ip: m[1].trim(), isProxy: false, hasKeyword: true, source: '1.1.1.1' };
-  };
-
-  const fetchicanhazip = async () => {
-    const r = await fetch('https://ipv4.icanhazip.com/?t=' + ts, { signal: controller.signal, cache: 'no-store' });
-    if (!r.ok) throw new Error('icanhaz fail');
-    const ip = (await r.text()).trim();
-    if (!ip) throw new Error('no ip');
-    return { ip, isProxy: false, hasKeyword: true, source: 'icanhazip' };
-  };
-
-  const fetchIpify = async () => {
+  // Chỉ sử dụng các cổng chuyên IPv4 để LUÔN LUÔN trả về IP dạng số (VD: 171.236.56.12), tuyệt đối không lấy IPv6 (2a09:bac2...)
+  const fetchIpifyV4 = async () => {
     const r = await fetch('https://api.ipify.org?format=json&t=' + ts, { signal: controller.signal, cache: 'no-store' });
     if (!r.ok) throw new Error('ipify fail');
     const j = await r.json();
-    if (!j || !j.ip) throw new Error('no ip');
-    return { ip: j.ip, isProxy: false, hasKeyword: true, source: 'ipify' };
+    if (!j || !isValidIPv4Numeric(j.ip)) throw new Error('not ipv4');
+    return { ip: j.ip.trim(), isProxy: false, hasKeyword: true, source: 'ipify-v4' };
+  };
+
+  const fetchIcanhazipV4 = async () => {
+    const r = await fetch('https://ipv4.icanhazip.com/?t=' + ts, { signal: controller.signal, cache: 'no-store' });
+    if (!r.ok) throw new Error('icanhaz fail');
+    const ip = (await r.text()).trim();
+    if (!isValidIPv4Numeric(ip)) throw new Error('not ipv4');
+    return { ip, isProxy: false, hasKeyword: true, source: 'icanhazip-v4' };
+  };
+
+  const fetchSeeipV4 = async () => {
+    const r = await fetch('https://ipv4.seeip.org/jsonip?t=' + ts, { signal: controller.signal, cache: 'no-store' });
+    if (!r.ok) throw new Error('seeip fail');
+    const j = await r.json();
+    if (!j || !isValidIPv4Numeric(j.ip)) throw new Error('not ipv4');
+    return { ip: j.ip.trim(), isProxy: false, hasKeyword: true, source: 'seeip-v4' };
+  };
+
+  const fetchCloudflareV4Only = async () => {
+    const r = await fetch('https://1.1.1.1/cdn-cgi/trace?t=' + ts, { signal: controller.signal, cache: 'no-store' });
+    if (!r.ok) throw new Error('cf fail');
+    const txt = await r.text();
+    const m = txt.match(/ip=([^\r\n]+)/);
+    if (!m || !isValidIPv4Numeric(m[1].trim())) throw new Error('cf returned ipv6');
+    return { ip: m[1].trim(), isProxy: false, hasKeyword: true, source: '1.1.1.1-v4' };
   };
 
   try {
-    // Chạy đua đồng thời cả WebRTC STUN (<50ms) và 4 Edge CDN, ai trả về đầu tiên lấy ngay lập tức (0 delay)
     const res = await Promise.any([
       detectPublicIpViaWebRTC(),
-      fetchCloudflareCom(),
-      fetchOneOne(),
-      fetchicanhazip(),
-      fetchIpify()
+      fetchIpifyV4(),
+      fetchIcanhazipV4(),
+      fetchSeeipV4(),
+      fetchCloudflareV4Only()
     ]);
     clearTimeout(timeoutId);
     __cachedClientIpInfo = res;
@@ -617,7 +621,9 @@ async function detectClientIpFast(forceFresh = false) {
     return res;
   } catch (e) {
     clearTimeout(timeoutId);
-    return __cachedClientIpInfo || { ip: '', isProxy: false, hasKeyword: true, source: 'fallback' };
+    return (__cachedClientIpInfo && isValidIPv4Numeric(__cachedClientIpInfo.ip))
+      ? __cachedClientIpInfo
+      : { ip: '', isProxy: false, hasKeyword: true, source: 'fallback' };
   }
 }
 

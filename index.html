@@ -456,50 +456,41 @@
       }
     }
 
-    async function refreshClientIpNow(showNotification = false) {
-      if (__isCheckingIpSilent && !showNotification) return;
+    async function refreshClientIpNow() {
+      if (__isCheckingIpSilent) return;
       __isCheckingIpSilent = true;
       const oldIp = clientFastIp;
       try {
-        // Luôn lấy IP mới thực tế từ mạng (forceFresh = true) để phát hiện ngay lập tức khi User đổi 4G / Wifi mà không cần F5
+        // Luôn lấy IPv4 dạng số mới nhất từ mạng (forceFresh = true) và tuyệt đối KHÔNG hiện thông báo Toast làm phiền
         const info = await detectClientIpFast(true);
         if (info && info.ip) {
           clientFastIp = info.ip;
         }
         updateUserIpDisplayBar();
 
-        // Nếu phát hiện IP vừa thay đổi sang IP mới -> Tự động báo Toast và mở khoá nút Get Key ngay tức thì!
+        // Nếu phát hiện sang IP mới thì tự động ẩn dòng cảnh báo chặn cũ (không hiện Toast thông báo)
         if (oldIp && clientFastIp && oldIp !== clientFastIp) {
           keyMessage.hidden = true;
-          const quota = checkIpQuotaBeforeGetKey(clientFastIp, '');
-          showToast(`⚡ Đã tự động nhận IP mới: ${clientFastIp} (Còn ${ Math.max(0, quota.maxDailyViews - quota.usedCount) }/${quota.maxDailyViews} lượt)!`, 'success');
-        } else if (showNotification) {
-          const quota = checkIpQuotaBeforeGetKey(clientFastIp, '');
-          if (quota.usedCount >= quota.maxDailyViews) {
-            showToast(`IP hiện tại (${clientFastIp}) đã hết lượt (${quota.usedCount}/${quota.maxDailyViews})! Hãy bật/tắt chế độ máy bay để đổi IP mới.`, 'error');
-          } else {
-            showToast(`⚡ IP: ${clientFastIp} — Còn ${quota.maxDailyViews - quota.usedCount}/${quota.maxDailyViews} lượt Get Key!`);
-          }
         }
       } catch (e) {} finally {
         __isCheckingIpSilent = false;
       }
     }
 
-    // Quét ngay lần đầu + Tự động quét ngầm liên tục mỗi 1 giây (1000ms) + Khi quay lại tab (focus/visibilitychange) + Khi đổi mạng
-    refreshClientIpNow(false);
-    setInterval(() => refreshClientIpNow(false), 1000);
-    window.addEventListener('focus', () => refreshClientIpNow(false));
+    // Quét ngay lần đầu + Tự động quét ngầm liên tục mỗi 1 giây (1000ms) + Khi quay lại tab + Khi đổi mạng (Im lặng 100%, không hiện thông báo)
+    refreshClientIpNow();
+    setInterval(() => refreshClientIpNow(), 1000);
+    window.addEventListener('focus', () => refreshClientIpNow());
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) refreshClientIpNow(false);
+      if (!document.hidden) refreshClientIpNow();
     });
-    window.addEventListener('online', () => refreshClientIpNow(false));
+    window.addEventListener('online', () => refreshClientIpNow());
     if (navigator.connection && typeof navigator.connection.addEventListener === 'function') {
-      navigator.connection.addEventListener('change', () => refreshClientIpNow(false));
+      navigator.connection.addEventListener('change', () => refreshClientIpNow());
     }
 
     document.getElementById('btnRecheckIpUser').addEventListener('click', () => {
-      refreshClientIpNow(true);
+      refreshClientIpNow();
     });
 
     // Bấm Get Key -> Dùng ngay IP đã có sẵn (0ms delay), không phải chờ quét lại IP!
