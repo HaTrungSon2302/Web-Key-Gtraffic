@@ -44,28 +44,76 @@ const GAMES_LIST = [
 ];
 
 // ============================================================================
-// DATABASE SERVER + LOCAL CACHE (ĐỒNG BỘ TÀI KHOẢN, SỐ DƯ, NHIỆM VỤ MỌI NGƯỜI DÙNG)
+// CLOUD REALTIME DATABASE + LOCAL CACHE (ĐỒNG BỘ GIỮA MỌI THIẾT BỊ & TRÌNH DUYỆT)
 // ============================================================================
+const CLOUD_DB_URL = 'https://api.restful-api.dev/objects/ff808181a09d98f701a2200e1d8d6b39';
+
 const DB_KEYS = {
   USERS: 'gk_system_users_v1',
   CURRENT_USER: 'gk_system_current_user_v1',
+  CURRENT_USERNAME: 'gk_system_current_username_v1',
   TASKS: 'gk_system_key_tasks_v1',
   WITHDRAWALS: 'gk_system_withdrawals_v1',
   SETTINGS: 'gk_system_admin_settings_v1',
   ADMIN_SESSION: 'gk_system_admin_logged_v1'
 };
 
-// Đồng bộ dữ liệu hai chiều với Backend Database API (/api/db)
 let __isSyncingDb = false;
+let __lastPushTime = 0;
 
-async function pullRemoteDatabase() {
-  if (__isSyncingDb) return;
+// Gộp (merge) thông minh dữ liệu giữa máy hiện tại và Cloud Database để không bao giờ bị mất tài khoản mới đăng ký hoặc mất trạng thái Admin vừa duyệt
+function mergeUsersList(localUsers, remoteUsers) {
+  const map = new Map();
+  (Array.isArray(remoteUsers) ? remoteUsers : []).forEach(u => {
+    if (u && u.username) map.set(u.username.toLowerCase(), { ...u });
+  });
+  (Array.isArray(localUsers) ? localUsers : []).forEach(u => {
+    if (!u || !u.username) return;
+    const key = u.username.toLowerCase();
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, { ...u });
+    } else {
+      // Ưu tiên bản ghi có updatedAt mới hơn
+      const localTime = Number(u.updatedAt || u.createdAt || 0);
+      const remoteTime = Number(existing.updatedAt || existing.createdAt || 0);
+      if (localTime > remoteTime) {
+        map.set(key, { ...existing, ...u });
+      }
+    }
+  });
+  return Array.from(map.values());
+}
+
+async function pullRemoteDatabase(forceOverwriteFromRemote = false) {
+  if (__isSyncingDb) return false;
+  // Nếu vừa mới bấm nút lưu trên máy này trong vòng 1.5 giây thì đợi push xong
+  if (!forceOverwriteFromRemote && Date.now() - __lastPushTime < 1500) return false;
   __isSyncingDb = true;
   try {
-    const res = await fetch('/api/db?t=' + Date.now(), { cache: 'no-store' });
-    if (!res.ok) return;
-    const remote = await res.json();
-    if (!remote || typeof remote !== 'object') return;
+    let remote = null;
+    // 1. Ưu tiên đọc từ Cloud Database toàn cầu (hoạt động trên cả Vercel, điện thoại, ẩn danh, máy khác)
+    try {
+      const rCloud = await fetch(CLOUD_DB_URL + '?t=' + Date.now(), { cache: 'no-store' });
+      if (rCloud.ok) {
+        const jCloud = await rCloud.json();
+        if (jCloud && jCloud.data && typeof jCloud.data === 'object') {
+          remote = jCloud.data;
+        }
+      }
+    } catch (e) {}
+
+    // 2. Nếu chạy local server.py mà offline thì fallback sang /api/db
+    if (!remote) {
+      try {
+        const rLocal = await fetch('/api/db?t=' + Date.now(), { cache: 'no-store' });
+        if (rLocal.ok) {
+          remote = await rLocal.json();
+        }
+      } catch (e) {}
+    }
+
+    if (!remote || typeof remote !== 'object') return false;
 
     let changed = false;
     if (Array.isArray(remote.users)) {
@@ -96,36 +144,57 @@ async function pullRemoteDatabase() {
         changed = true;
       }
     }
+
     if (changed) {
       window.dispatchEvent(new Event('storage'));
+      window.dispatchEvent(new CustomEvent('db-synced'));
     }
+    return true;
   } catch (e) {
-    // Fallback an toàn với dữ liệu localStorage khi offline
+    return false;
   } finally {
     __isSyncingDb = false;
   }
 }
 
 async function pushRemoteDatabase() {
+  __lastPushTime = Date.now();
+  const dataPayload = {
+    users: getAllUsers(),
+    tasks: getAllKeyTasks(),
+    withdrawals: getAllWithdrawals(),
+    settings: getSystemSettings(),
+    updatedAt: Date.now()
+  };
+
+  // 1. Lưu lên Cloud Database toàn cầu
   try {
-    const payload = {
-      users: getAllUsers(),
-      tasks: getAllKeyTasks(),
-      withdrawals: getAllWithdrawals(),
-      settings: getSystemSettings()
-    };
+    await fetch(CLOUD_DB_URL, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'webkey_db_v1',
+        data: dataPayload
+      })
+    });
+  } catch (e) {}
+
+  // 2. Lưu đồng thời về local server.py (nếu đang chạy local)
+  try {
     await fetch('/api/db', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(dataPayload)
     });
   } catch (e) {}
+
+  window.dispatchEvent(new CustomEvent('db-synced'));
 }
 
-// Tự động kết nối Database Server khi mở trang và cập nhật mỗi 3 giây
+// Tự động kết nối Cloud Database ngay khi mở trang và đồng bộ liên tục mỗi 2.5 giây
 if (typeof window !== 'undefined') {
-  pullRemoteDatabase();
-  setInterval(pullRemoteDatabase, 3000);
+  pullRemoteDatabase(true);
+  setInterval(() => pullRemoteDatabase(false), 2500);
 }
 
 function getSystemSettings() {
@@ -196,9 +265,15 @@ function saveAllUsers(users) {
 function getCurrentUser() {
   try {
     const uid = localStorage.getItem(DB_KEYS.CURRENT_USER);
-    if (!uid) return null;
+    const uname = localStorage.getItem(DB_KEYS.CURRENT_USERNAME);
+    if (!uid && !uname) return null;
     const users = getAllUsers();
-    return users.find(u => u.id === uid) || null;
+    let found = users.find(u => u.id === uid);
+    if (!found && uname) {
+      found = users.find(u => u.username.toLowerCase() === uname.toLowerCase());
+      if (found) localStorage.setItem(DB_KEYS.CURRENT_USER, found.id);
+    }
+    return found || null;
   } catch (e) {
     return null;
   }
@@ -224,11 +299,13 @@ function registerUser(username, password) {
     status: 'pending', // Bắt buộc phải chờ Admin duyệt mới được Get Key
     balance: 0,
     totalEarned: 0,
-    createdAt: Date.now()
+    createdAt: Date.now(),
+    updatedAt: Date.now()
   };
   users.unshift(newUser);
   saveAllUsers(users);
   localStorage.setItem(DB_KEYS.CURRENT_USER, newUser.id);
+  localStorage.setItem(DB_KEYS.CURRENT_USERNAME, newUser.username);
   return { ok: true, user: newUser, message: 'Đăng ký thành công! Vui lòng chờ Admin duyệt tài khoản.' };
 }
 
@@ -241,11 +318,13 @@ function loginUser(username, password) {
     return { ok: false, message: 'Sai tên tài khoản hoặc mật khẩu!' };
   }
   localStorage.setItem(DB_KEYS.CURRENT_USER, found.id);
+  localStorage.setItem(DB_KEYS.CURRENT_USERNAME, found.username);
   return { ok: true, user: found, message: 'Đăng nhập thành công!' };
 }
 
 function logoutUser() {
   localStorage.removeItem(DB_KEYS.CURRENT_USER);
+  localStorage.removeItem(DB_KEYS.CURRENT_USERNAME);
 }
 
 // Xoá vĩnh viễn tài khoản của member khỏi hệ thống

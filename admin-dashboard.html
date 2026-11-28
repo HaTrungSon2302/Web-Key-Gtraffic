@@ -663,6 +663,9 @@
     window.addEventListener('storage', () => {
       if (isAdminLogged()) renderAdminAll();
     });
+    window.addEventListener('db-synced', () => {
+      if (isAdminLogged()) renderAdminAll();
+    });
 
     syncAdminAuth();
   </script>

@@ -313,10 +313,12 @@
     tabBtnLogin.addEventListener('click', () => setAuthMode('login'));
     tabBtnRegister.addEventListener('click', () => setAuthMode('register'));
 
-    document.getElementById('authForm').addEventListener('submit', (e) => {
+    document.getElementById('authForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const u = document.getElementById('authUsername').value;
       const p = document.getElementById('authPassword').value;
+      // Đồng bộ dữ liệu mới nhất từ Cloud Database trước khi đăng nhập / đăng ký
+      await pullRemoteDatabase(true);
       const res = authMode === 'login' ? loginUser(u, p) : registerUser(u, p);
       if (!res.ok) {
         showToast(res.message, 'error');
@@ -333,7 +335,13 @@
       showToast('Đã đăng xuất tài khoản.');
     });
 
-    document.getElementById('btnCheckApprovalNow').addEventListener('click', () => {
+    document.getElementById('btnCheckApprovalNow').addEventListener('click', async () => {
+      const btn = document.getElementById('btnCheckApprovalNow');
+      btn.disabled = true;
+      btn.textContent = '⏳ Đang kiểm tra từ Database...';
+      await pullRemoteDatabase(true);
+      btn.disabled = false;
+      btn.textContent = '🔄 Kiểm Tra Trạng Thái Duyệt';
       syncAuthView();
       const user = getCurrentUser();
       if (user && user.status === 'approved') {
@@ -343,10 +351,9 @@
       }
     });
 
-    // Tự động lắng nghe khi Admin duyệt ở tab khác
-    window.addEventListener('storage', () => {
-      syncAuthView();
-    });
+    // Tự động lắng nghe khi Admin duyệt ở tab khác hoặc thiết bị khác qua Cloud Database
+    window.addEventListener('storage', syncAuthView);
+    window.addEventListener('db-synced', syncAuthView);
 
     function renderGameSelector() {
       gameSelect.innerHTML = '<option value="">-- Chọn Game --</option>';
