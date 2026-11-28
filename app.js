@@ -524,19 +524,15 @@ function verifyAndMarkTaskReachedDestination(taskId, providedSig, documentReferr
   task.isPaidViewByThirdParty = isValidThirdPartyPaidView;
   task.viewCheckResult = reason;
 
-  // Xử lý tự động duyệt tiền hoặc từ chối tiền theo kết quả Check View
-  if (settings.autoApproveTaskMoney && task.moneyStatus === 'pending') {
-    // Nếu bật chế độ tự duyệt tất cả không cần check view
-    task.moneyStatus = 'approved';
-    creditUserBalance(task.userId, task.rewardAmount);
-  } else if (settings.autoVerifyThirdPartyView && task.moneyStatus === 'pending') {
-    if (isValidThirdPartyPaidView) {
+  // QUY TẮC BẮT BUỘC: Chỉ khi được tính tiền (isValidThirdPartyPaidView === true) mới cộng tiền và cho phép hiện Key!
+  // Nếu không được tính tiền -> Từ chối cộng tiền và ẩn Key luôn!
+  if (isValidThirdPartyPaidView) {
+    if (task.moneyStatus === 'pending') {
       task.moneyStatus = 'approved';
       creditUserBalance(task.userId, task.rewardAmount);
-    } else {
-      // Nếu vi phạm bypass hoặc quá giới hạn view/ngày khiến bên thứ 3 không trả tiền -> Tự động đánh dấu Không cộng tiền (Admin vẫn có thể bấm Duyệt tay nếu muốn)
-      task.moneyStatus = 'rejected';
     }
+  } else {
+    task.moneyStatus = 'rejected';
   }
 
   tasks[idx] = task;
