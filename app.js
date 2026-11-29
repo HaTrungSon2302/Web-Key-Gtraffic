@@ -295,7 +295,9 @@ function getSystemSettings() {
       const def = {
         rewardPerKey: APP_CONFIG.defaultRewardPerKey,
         autoApproveTaskMoney: APP_CONFIG.autoApproveTaskMoney,
-        minWithdraw: 10000
+        minWithdraw: 10000,
+        maintenanceMode: false,
+        maintenanceMessage: 'Hệ thống đang tạm dừng để Update Web. Vui lòng đợi Admin thông báo làm tiếp!'
       };
       localStorage.setItem(DB_KEYS.SETTINGS, JSON.stringify(def));
       return def;
@@ -304,13 +306,17 @@ function getSystemSettings() {
       rewardPerKey: APP_CONFIG.defaultRewardPerKey,
       autoApproveTaskMoney: APP_CONFIG.autoApproveTaskMoney,
       minWithdraw: 10000,
+      maintenanceMode: false,
+      maintenanceMessage: 'Hệ thống đang tạm dừng để Update Web. Vui lòng đợi Admin thông báo làm tiếp!',
       ...JSON.parse(raw)
     };
   } catch (e) {
     return {
       rewardPerKey: APP_CONFIG.defaultRewardPerKey,
       autoApproveTaskMoney: APP_CONFIG.autoApproveTaskMoney,
-      minWithdraw: 10000
+      minWithdraw: 10000,
+      maintenanceMode: false,
+      maintenanceMessage: 'Hệ thống đang tạm dừng để Update Web. Vui lòng đợi Admin thông báo làm tiếp!'
     };
   }
 }

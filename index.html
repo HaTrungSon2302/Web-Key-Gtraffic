@@ -87,7 +87,23 @@
               </div>
             </div>
 
-            <!-- MÀN HÌNH 3: FORM GET KEY (Chỉ mở khi User đã đăng nhập & được Admin duyệt) -->
+            <!-- MÀN HÌNH 2B: THÔNG BÁO CHẶN TẠM DỪNG LÀM NHIỆM VỤ ĐỂ UPDATE WEB -->
+            <div id="maintenanceLockView" hidden>
+              <div class="announcement-banner" style="margin-top:8px;padding:22px 18px;font-size:0.94rem;line-height:1.6;background:rgba(45,15,24,0.75);border:1.5px solid rgba(255,182,196,0.55);">
+                <div style="font-size:2.3rem;margin-bottom:8px;">🚧</div>
+                <strong style="font-size:1.15rem;color:#ffb6c4;display:block;margin-bottom:8px;">
+                  TẠM DỪNG GET KEY ĐỂ UPDATE WEB
+                </strong>
+                <p id="maintenanceMessageText" style="color:#ffe3af;font-weight:600;">
+                  Hệ thống đang tạm dừng để Update Web. Vui lòng đợi Admin thông báo làm tiếp!
+                </p>
+                <div style="margin-top:12px;font-size:0.78rem;color:#94a3b8;">
+                  (Trang sẽ tự động mở lại ngay khi Admin hoàn tất Update)
+                </div>
+              </div>
+            </div>
+
+            <!-- MÀN HÌNH 3: FORM GET KEY (Chỉ mở khi User đã đăng nhập, được Admin duyệt và KHÔNG trong thời gian Update Web) -->
             <form id="getKeyForm" class="tab-view" hidden>
               <h2 id="panelTitle">Get Key</h2>
               <p class="key-subtitle" id="panelIntro">Hoàn Thành Các Bước Vượt Link Để Nhận Key &amp; Cộng Tiền Thưởng.</p>
@@ -216,6 +232,7 @@
     const userInfoBar = document.getElementById('userInfoBar');
     const authPanelView = document.getElementById('authPanelView');
     const pendingApprovalView = document.getElementById('pendingApprovalView');
+    const maintenanceLockView = document.getElementById('maintenanceLockView');
     const getKeyForm = document.getElementById('getKeyForm');
 
     const gameSelect = document.getElementById('gameSelect');
@@ -236,14 +253,16 @@
         .replace(/"/g, '&quot;');
     }
 
-    // Kiểm tra trạng thái đăng nhập & duyệt tài khoản của User
+    // Kiểm tra trạng thái đăng nhập, duyệt tài khoản & chế độ Chặn Update Web của Admin
     function syncAuthView() {
       const user = getCurrentUser();
+      const settings = getSystemSettings();
       if (!user) {
         userInfoBar.style.display = 'none';
         userInfoBar.hidden = true;
         authPanelView.hidden = false;
         pendingApprovalView.hidden = true;
+        maintenanceLockView.hidden = true;
         getKeyForm.hidden = true;
         return;
       }
@@ -264,7 +283,19 @@
 
         authPanelView.hidden = true;
         pendingApprovalView.hidden = true;
-        getKeyForm.hidden = false;
+
+        // Nếu Admin đang bật Chặn User để Update Web -> Ẩn ngay form Get Key + Đóng Popup đang mở và hiện màn hình Update Web!
+        if (settings.maintenanceMode) {
+          document.getElementById('maintenanceMessageText').textContent =
+            settings.maintenanceMessage || 'Hệ thống đang tạm dừng để Update Web. Vui lòng đợi Admin thông báo làm tiếp!';
+          maintenanceLockView.hidden = false;
+          getKeyForm.hidden = true;
+          document.getElementById('getkeyPopupOverlay').hidden = true;
+          clearInterval(countdownTimer);
+        } else {
+          maintenanceLockView.hidden = true;
+          getKeyForm.hidden = false;
+        }
       } else if (user.status === 'banned') {
         badge.textContent = '✖ Đã Khoá';
         badge.style.background = 'rgba(255,182,196,0.2)';
@@ -273,6 +304,7 @@
 
         authPanelView.hidden = true;
         pendingApprovalView.hidden = false;
+        maintenanceLockView.hidden = true;
         getKeyForm.hidden = true;
         document.getElementById('pendingMessageDesc').textContent = 'Tài khoản của bạn đã bị Admin tạm khoá quyền Get Key.';
       } else {
@@ -283,6 +315,7 @@
 
         authPanelView.hidden = true;
         pendingApprovalView.hidden = false;
+        maintenanceLockView.hidden = true;
         getKeyForm.hidden = true;
         document.getElementById('pendingMessageDesc').textContent = 'Tài khoản vừa đăng ký cần được Admin duyệt kích hoạt trước khi có thể sử dụng chức năng Get Key.';
       }
@@ -485,9 +518,16 @@
       try { sessionStorage.removeItem(IP_CACHE_KEY); } catch (e) {}
     });
 
-    // Bấm Get Key -> Cho phép 1 IP làm đúng 2 lần (Lần 1 và Lần 2). Sang lần thứ 3 trên cùng IP mới chặn nhắc đổi IP!
+    // Bấm Get Key -> Kiểm tra nếu Admin đang bật Chặn Update Web thì dừng ngay, sau đó mới kiểm tra 2 lần/IP
     getKeyForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const settingsNow = getSystemSettings();
+      if (settingsNow.maintenanceMode) {
+        showToast('Hệ thống đang tạm dừng để Update Web!', 'error');
+        syncAuthView();
+        return;
+      }
+
       const user = getCurrentUser();
       if (!user || user.status !== 'approved') {
         showToast('Tài khoản của bạn chưa được Admin duyệt!', 'error');
