@@ -207,8 +207,9 @@
                 Key: ${t.keyString}
               </div>
               <div style="font-size:0.74rem;color:#94a3b8;margin-top:3px;">
-                Thời gian tạo: ${formatDateTime(t.createdAt)} | Token: ${t.tokenShort} ${t.userIp ? `| IP: ${t.userIp}` : ''}
+                Thời gian tạo: ${formatDateTime(t.createdAt)} | Token: ${t.tokenShort}
               </div>
+              ${t.ipCheckNote ? `<div style="font-size:0.75rem;margin-top:3px;color:${t.moneyStatus === 'approved' ? '#8ee7c7' : '#ffb6c4'};">${t.ipCheckNote}</div>` : ''}
             </div>
           </div>
           <div style="text-align:right;">

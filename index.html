@@ -32,20 +32,11 @@
                   <div style="font-size:0.78rem;color:#94a3b8;margin-top:1px;">
                     Số Dư Ví: <strong id="userBalanceText" style="color:#54e4ff;">0 đ</strong>
                   </div>
-                  <div style="font-size:0.75rem;color:#94a3b8;margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <span>🌐 IP: <code id="userIpText" style="color:#a8f3ee;font-weight:700;">Đang kiểm tra...</code></span>
-                    <span id="userIpQuotaBadge" style="font-size:0.7rem;padding:1px 7px;border-radius:999px;background:rgba(16,185,129,0.16);color:#8ee7c7;border:1px solid rgba(142,231,199,0.4);font-weight:700;">0/2 lượt hôm nay</span>
-                  </div>
                 </div>
               </div>
-              <div style="display:flex;gap:6px;align-items:center;">
-                <button type="button" id="btnRecheckIpUser" class="action" style="min-height:32px;padding:5px 10px;font-size:0.75rem;" title="Kiểm tra lại IP mới sau khi bật/tắt 4G">
-                  🔄 Check IP
-                </button>
-                <button type="button" id="btnLogoutUser" class="action" style="min-height:32px;padding:5px 10px;font-size:0.75rem;">
-                  Đăng Xuất
-                </button>
-              </div>
+              <button type="button" id="btnLogoutUser" class="action" style="min-height:34px;padding:6px 12px;font-size:0.78rem;">
+                Đăng Xuất
+              </button>
             </div>
 
             <!-- MÀN HÌNH 1: CHỈ ĐĂNG NHẬP TÀI KHOẢN DO ADMIN CẤP (Đã xoá chức năng tự đăng ký) -->
@@ -258,7 +249,6 @@
       document.getElementById('userAvatarChar').textContent = user.username.charAt(0).toUpperCase();
       document.getElementById('userDisplayName').textContent = user.username;
       document.getElementById('userBalanceText').textContent = formatVND(user.balance);
-      updateUserIpDisplayBar(user);
 
       const badge = document.getElementById('userStatusBadge');
       if (user.status === 'approved') {
@@ -431,78 +421,8 @@
 
     let currentActiveTaskId = '';
 
-    // Khởi động Check IP tốc độ cao (0ms từ bộ đệm + <50ms WebRTC STUN + Edge CDN) và TỰ ĐỘNG QUÉT NGẦM MỖI 1 GIÂY ĐỂ ĐỔI IP TỨC THÌ KHÔNG CẦN LOAD LẠI WEB
-    let clientFastIp = getInstantCachedIp();
-    let __isCheckingIpSilent = false;
-
-    function updateUserIpDisplayBar(userObj) {
-      const ipTextEl = document.getElementById('userIpText');
-      const quotaBadgeEl = document.getElementById('userIpQuotaBadge');
-      if (!ipTextEl || !quotaBadgeEl) return;
-
-      ipTextEl.textContent = clientFastIp || 'Đang lấy IP...';
-      const u = userObj || getCurrentUser();
-      const quota = checkIpQuotaBeforeGetKey(clientFastIp, u ? u.id : '');
-      if (quota.usedCount >= quota.maxDailyViews) {
-        quotaBadgeEl.textContent = `❌ ${quota.usedCount}/${quota.maxDailyViews} lượt (Hết lượt IP này - Hãy đổi 4G/IP)`;
-        quotaBadgeEl.style.background = 'rgba(244,63,94,0.2)';
-        quotaBadgeEl.style.color = '#ffb6c4';
-        quotaBadgeEl.style.borderColor = 'rgba(255,182,196,0.5)';
-      } else {
-        quotaBadgeEl.textContent = `✔ Đã vượt ${quota.usedCount}/${quota.maxDailyViews} lượt (Còn ${quota.maxDailyViews - quota.usedCount} lượt)`;
-        quotaBadgeEl.style.background = 'rgba(16,185,129,0.16)';
-        quotaBadgeEl.style.color = '#8ee7c7';
-        quotaBadgeEl.style.borderColor = 'rgba(142,231,199,0.4)';
-      }
-    }
-
-    async function refreshClientIpNow() {
-      if (__isCheckingIpSilent) return;
-      __isCheckingIpSilent = true;
-      const oldIp = clientFastIp;
-      try {
-        // Luôn lấy IPv4 dạng số mới nhất từ mạng (forceFresh = true) và tuyệt đối KHÔNG hiện thông báo Toast làm phiền
-        const info = await detectClientIpFast(true);
-        if (info && info.ip) {
-          clientFastIp = info.ip;
-        }
-        updateUserIpDisplayBar();
-
-        // Nếu phát hiện sang IP mới thì tự động ẩn dòng cảnh báo chặn cũ (không hiện Toast thông báo)
-        if (oldIp && clientFastIp && oldIp !== clientFastIp) {
-          keyMessage.hidden = true;
-        }
-      } catch (e) {} finally {
-        __isCheckingIpSilent = false;
-      }
-    }
-
-    // Quét ngay lần đầu + Tự động quét ngầm liên tục mỗi 1 giây (1000ms) + Khi quay lại tab + Khi đổi mạng (Im lặng 100%, không hiện thông báo)
-    refreshClientIpNow();
-    setInterval(() => refreshClientIpNow(), 1000);
-    window.addEventListener('focus', () => refreshClientIpNow());
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) refreshClientIpNow();
-    });
-    window.addEventListener('online', () => refreshClientIpNow());
-    if (navigator.connection && typeof navigator.connection.addEventListener === 'function') {
-      navigator.connection.addEventListener('change', () => refreshClientIpNow());
-    }
-
-    // Khi mất mạng (vừa bật chế độ máy bay) -> Xoá ngay cache IP cũ để khi có mạng lại nhận IP mới 100%, không bao giờ nhảy về IP cũ
-    window.addEventListener('offline', () => {
-      __cachedClientIpInfo = null;
-      try { sessionStorage.removeItem(IP_CACHE_KEY); } catch (e) {}
-    });
-
-    document.getElementById('btnRecheckIpUser').addEventListener('click', () => {
-      __cachedClientIpInfo = null;
-      try { sessionStorage.removeItem(IP_CACHE_KEY); } catch (e) {}
-      refreshClientIpNow();
-    });
-
-    // Bấm Get Key -> Kiểm tra giới hạn IP (Lần thứ 3 chặn Get Key) & Tạo Quick Link rút gọn
-    getKeyForm.addEventListener('submit', async (e) => {
+    // Bấm Get Key -> Tạo Quick Link rút gọn (Đã loại bỏ hoàn toàn Check IP)
+    getKeyForm.addEventListener('submit', (e) => {
       e.preventDefault();
       const user = getCurrentUser();
       if (!user || user.status !== 'approved') {
@@ -516,29 +436,12 @@
 
       keyMessage.hidden = true;
 
-      if (!clientFastIp) {
-        const fastInfo = await detectClientIpFast(false);
-        if (fastInfo && fastInfo.ip) clientFastIp = fastInfo.ip;
-      }
-
-      // Nếu phát hiện IP cũ đã vượt đủ 2 lần (lần thứ 3) -> CHẶN NGAY KHÔNG CHO GET KEY!
-      const quota = checkIpQuotaBeforeGetKey(clientFastIp);
-      if (!quota.allowed) {
-        getStartBtn.disabled = false;
-        document.getElementById('getButtonText').textContent = 'Get Key';
-        keyMessage.hidden = false;
-        keyMessage.style.color = '#ffb6c4';
-        keyMessage.innerHTML = `❌ <strong>Chặn Get Key:</strong> Địa chỉ IP <code>${escapeHtml(clientFastIp || 'của bạn')}</code> đã vượt đủ <strong>${quota.usedCount}/${quota.maxDailyViews} lần</strong> trong hôm nay (Đây là lần thứ ${quota.nextAttemptNumber}). Vui lòng đổi IP/4G mới hoặc quay lại vào ngày mai!`;
-        showToast(`IP ${clientFastIp || ''} đã vượt lần thứ ${quota.nextAttemptNumber} — Không cho phép Get Key!`, 'error');
-        return;
-      }
-
       const tokenInfo = generateSessionTokenHex();
       const randomKey = generateRandomVipKey();
 
       const tempDest = buildDestinationUrl(game, randomKey, '');
       const tempShort = buildShortenerQuickLink(tempDest);
-      const taskRecord = createKeyTaskRecord(user, game, randomKey, tokenInfo.short, tempShort, tempDest, clientFastIp);
+      const taskRecord = createKeyTaskRecord(user, game, randomKey, tokenInfo.short, tempShort, tempDest);
 
       const finalDestUrl = buildDestinationUrl(game, randomKey, taskRecord.id);
       const finalShortUrl = buildShortenerQuickLink(finalDestUrl);
