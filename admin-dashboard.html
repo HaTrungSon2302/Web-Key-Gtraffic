@@ -270,7 +270,10 @@
           <div class="admin-panel-box" id="admTabTasks">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
               <h3 style="font-size:1.1rem;font-weight:800;color:#fff;">Danh Sách Lượt Get Key Của User (Xem Lấy Key Hack Gì &amp; Duyệt Tiền)</h3>
-              <button type="button" class="btn-sm ok" id="btnApproveAllPendingTasks">✔ Duyệt Cộng Tiền Tất Cả Lượt Đang Chờ</button>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <input type="text" id="searchTaskUserInput" class="form-input" placeholder="🔍 Tìm kiếm tài khoản User..." style="width:230px;padding:7px 12px;font-size:0.82rem;">
+                <button type="button" class="btn-sm ok" id="btnApproveAllPendingTasks" style="margin:0;padding:7px 12px;">✔ Duyệt Cộng Tiền Tất Cả Lượt Đang Chờ</button>
+              </div>
             </div>
             <div class="table-wrap">
               <table class="admin-table">
@@ -318,6 +321,7 @@
 
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
               <h3 style="font-size:1.1rem;font-weight:800;color:#fff;">Danh Sách Tài Khoản Member Đã Cấp</h3>
+              <input type="text" id="searchMemberUserInput" class="form-input" placeholder="🔍 Tìm kiếm tài khoản Member..." style="width:240px;padding:7px 12px;font-size:0.82rem;">
             </div>
             <div class="table-wrap">
               <table class="admin-table">
@@ -415,7 +419,10 @@
       if (u === APP_CONFIG.adminUsername && p === APP_CONFIG.adminPassword) {
         localStorage.setItem(DB_KEYS.ADMIN_SESSION, 'true');
         showToast('Đăng nhập Admin Dashboard thành công!');
-        syncAdminAuth();
+        document.getElementById('searchTaskUserInput').addEventListener('input', () => renderAdminAll(true));
+    document.getElementById('searchMemberUserInput').addEventListener('input', () => renderAdminAll(true));
+
+    syncAdminAuth();
       } else {
         showToast('Sai tài khoản hoặc mật khẩu Admin!', 'error');
       }
@@ -423,7 +430,10 @@
 
     btnAdminLogout.addEventListener('click', () => {
       localStorage.removeItem(DB_KEYS.ADMIN_SESSION);
-      syncAdminAuth();
+      document.getElementById('searchTaskUserInput').addEventListener('input', () => renderAdminAll(true));
+    document.getElementById('searchMemberUserInput').addEventListener('input', () => renderAdminAll(true));
+
+    syncAdminAuth();
     });
 
     document.querySelectorAll('[data-adm-tab]').forEach(btn => {
@@ -458,7 +468,10 @@
       const withdrawals = getAllWithdrawals();
       const settings = getSystemSettings();
 
-      const currentSnapshot = JSON.stringify({ users, tasks, withdrawals, settings });
+      const taskSearchKeyword = (document.getElementById('searchTaskUserInput')?.value || '').trim().toLowerCase();
+      const memberSearchKeyword = (document.getElementById('searchMemberUserInput')?.value || '').trim().toLowerCase();
+
+      const currentSnapshot = JSON.stringify({ users, tasks, withdrawals, settings, taskSearchKeyword, memberSearchKeyword });
       if (!forceRender && currentSnapshot === __lastAdminSnapshot) {
         return;
       }
@@ -472,25 +485,40 @@
       document.getElementById('stApprovedTasksCount').textContent = String(approvedTasks);
       document.getElementById('stPendingWithdraws').textContent = String(pendingWds);
 
-      // 1. Render bảng Lịch sử User lấy key hack gì & Duyệt tiền
+      // 1. Render bảng Lịch sử User lấy key hack gì & Duyệt tiền (Lọc theo ô tìm kiếm User & Ẩn nút Duyệt/Từ chối nếu đã xử lý)
       const tbodyTasks = document.getElementById('tbodyAdminTasks');
       tbodyTasks.innerHTML = '';
-      if (tasks.length === 0) {
-        tbodyTasks.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:24px;">Chưa có User nào lấy Key.</td></tr>`;
+      const filteredTasks = taskSearchKeyword
+        ? tasks.filter(t =>
+            (t.username || '').toLowerCase().includes(taskSearchKeyword) ||
+            (t.gameName || '').toLowerCase().includes(taskSearchKeyword) ||
+            (t.keyString || '').toLowerCase().includes(taskSearchKeyword)
+          )
+        : tasks;
+
+      if (filteredTasks.length === 0) {
+        tbodyTasks.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:24px;">Không tìm thấy lượt Get Key nào phù hợp.</td></tr>`;
       } else {
-        tasks.forEach(t => {
+        filteredTasks.forEach(t => {
           const tr = document.createElement('tr');
           const visitHtml = t.linkVisited
             ? `<span class="st-pill approved">✔ Đã Tới Trang Key</span>`
             : `<span class="st-pill pending">⏳ Đang Vượt Link</span>`;
 
           let moneyHtml = '';
+          let actionButtonsHtml = '';
           if (t.moneyStatus === 'approved') {
             moneyHtml = `<span class="st-pill approved">✔ Đã Duyệt Cộng Tiền</span>`;
+            actionButtonsHtml = `<span style="color:#8ee7c7;font-size:0.78rem;font-weight:700;">✔ Đã Xử Lý</span>`;
           } else if (t.moneyStatus === 'rejected') {
             moneyHtml = `<span class="st-pill rejected">✖ Từ Chối Tiền</span>`;
+            actionButtonsHtml = `<span style="color:#94a3b8;font-size:0.78rem;font-weight:700;">✖ Đã Từ Chối</span>`;
           } else {
             moneyHtml = `<span class="st-pill pending">⏳ Chờ Duyệt Tiền</span>`;
+            actionButtonsHtml = `
+              <button type="button" class="btn-sm ok" data-task-approve="${t.id}">✔ Duyệt Tiền</button>
+              <button type="button" class="btn-sm no" data-task-reject="${t.id}">✖ Từ Chối</button>
+            `;
           }
 
           tr.innerHTML = `
@@ -509,30 +537,37 @@
             <td>${visitHtml}</td>
             <td style="font-weight:700;color:#8ee7c7;">+${formatVND(t.rewardAmount)}</td>
             <td>${moneyHtml}</td>
-            <td>
-              <button type="button" class="btn-sm ok" data-task-approve="${t.id}">✔ Duyệt Tiền</button>
-              <button type="button" class="btn-sm no" data-task-reject="${t.id}">✖ Từ Chối</button>
-            </td>
+            <td>${actionButtonsHtml}</td>
           `;
 
-          tr.querySelector('[data-task-approve]').addEventListener('click', () => {
-            adminUpdateTaskMoneyStatus(t.id, 'approved');
-            renderAdminAll(true);
-            showToast(`Đã duyệt cộng +${formatVND(t.rewardAmount)} cho "${t.username}"!`);
-          });
-          tr.querySelector('[data-task-reject]').addEventListener('click', () => {
-            adminUpdateTaskMoneyStatus(t.id, 'rejected');
-            renderAdminAll(true);
-            showToast(`Đã từ chối cộng tiền lượt lấy key của "${t.username}".`, 'error');
-          });
+          const btnApprove = tr.querySelector('[data-task-approve]');
+          if (btnApprove) {
+            btnApprove.addEventListener('click', () => {
+              adminUpdateTaskMoneyStatus(t.id, 'approved');
+              renderAdminAll(true);
+              showToast(`Đã duyệt cộng +${formatVND(t.rewardAmount)} cho "${t.username}"!`);
+            });
+          }
+          const btnReject = tr.querySelector('[data-task-reject]');
+          if (btnReject) {
+            btnReject.addEventListener('click', () => {
+              adminUpdateTaskMoneyStatus(t.id, 'rejected');
+              renderAdminAll(true);
+              showToast(`Đã từ chối cộng tiền lượt lấy key của "${t.username}".`, 'error');
+            });
+          }
           tbodyTasks.appendChild(tr);
         });
       }
 
-      // 2. Render bảng Quản lý User
+      // 2. Render bảng Quản lý User (Lọc theo ô tìm kiếm Member)
       const tbodyUsers = document.getElementById('tbodyAdminUsers');
       tbodyUsers.innerHTML = '';
-      users.forEach(u => {
+      const filteredUsers = memberSearchKeyword
+        ? users.filter(u => (u.username || '').toLowerCase().includes(memberSearchKeyword))
+        : users;
+
+      filteredUsers.forEach(u => {
         const tr = document.createElement('tr');
         let stHtml = '';
         if (u.status === 'approved') {
@@ -739,6 +774,9 @@
     window.addEventListener('db-synced', () => {
       if (isAdminLogged()) renderAdminAll(false);
     });
+
+    document.getElementById('searchTaskUserInput').addEventListener('input', () => renderAdminAll(true));
+    document.getElementById('searchMemberUserInput').addEventListener('input', () => renderAdminAll(true));
 
     syncAdminAuth();
   </script>
