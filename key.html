@@ -92,9 +92,13 @@
     document.getElementById('finalKeyText').textContent = keyParam;
 
     if (taskIdParam) {
-      pullRemoteDatabase(true).then(() => {
-        markTaskReachedDestination(taskIdParam);
-      });
+      (async function checkLinkIpAndApprove() {
+        const [, currentIp] = await Promise.all([
+          pullRemoteDatabase(true),
+          fetchCurrentLinkIp()
+        ]);
+        markTaskReachedDestination(taskIdParam, currentIp);
+      })();
     }
 
     document.getElementById('btnCopyKey').addEventListener('click', () => {
