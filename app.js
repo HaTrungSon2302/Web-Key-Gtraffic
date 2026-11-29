@@ -627,13 +627,14 @@ async function fetchCurrentLinkIp() {
   }
 }
 
-// Đếm xem địa chỉ IP hiện tại đã làm được bao nhiêu lần (tối đa 2 lần / 1 IP / 24h)
+// Đếm xem địa chỉ IP hiện tại đã được duyệt cộng tiền bao nhiêu lần (tối đa 2 lần / 1 IP / 24h)
+// - Chỉ tính những lượt đã duyệt thành công (moneyStatus === 'approved') trong 24h
 // - Lần 1/2 và Lần 2/2 trên cùng IP: Cho phép Get Key và được cộng tiền cả 2 lần!
 // - Sau khi đủ 2/2 lần: Báo User đổi sang IP mới để làm tiếp 2 lần nữa!
 function getIpUsageStatus(clientIp) {
   const maxPerIp = 2; // Web bên thứ 3 tính 2 view / 1 IP
   const cleanIp = String(clientIp || '').trim();
-  if (!cleanIp) {
+  if (!cleanIp || !isValidIPv4Numeric(cleanIp)) {
     return { usedCount: 0, maxPerIp, remaining: maxPerIp, allowed: true, nextTurn: 1 };
   }
   const tasks = getAllKeyTasks();
@@ -641,7 +642,7 @@ function getIpUsageStatus(clientIp) {
 
   const usedCount = tasks.filter(t => {
     if (t.createdAt < oneDayAgo) return false;
-    if (t.moneyStatus !== 'approved' && !t.linkVisited) return false;
+    if (t.moneyStatus !== 'approved') return false;
     const tIp = t.linkIp || t.userIp || t.arrivalIp || '';
     return tIp === cleanIp;
   }).length;
@@ -656,33 +657,48 @@ function getIpUsageStatus(clientIp) {
 }
 
 function generateTaskSecretSig() {
-  return 'sig_' + randomSegment(12).toLowerCase() + '_' + Date.now().toString(36);
+  return 'sig_' + randomSegment(16).toLowerCase() + '_' + Date.now().toString(36);
+}
+
+// Hàm băm 1 chiều (One-Way Hash) để lưu chữ ký callback vào localStorage/DB mà KHÔNG BAO GIỜ làm lộ chữ ký gốc trong F12 DevTools!
+function computeSigHash(rawSig, taskId) {
+  const str = `TS1_VAULT_2026::${String(rawSig || '').trim()}::${String(taskId || '').trim()}`;
+  let h1 = 0xdeadbeef ^ str.length;
+  let h2 = 0x41c6ce57 ^ str.length;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 'sh_' + (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
 }
 
 // Gọi API chính thức TrafficSo1 tạo Mã Link Rút Gọn riêng (VD: Bb8eDQ3) khi User bấm Get Key
-// Trên Server TrafficSo1, URL đích (chứa chữ ký bí mật sig_...) bị giấu kín 100% và CHỈ ĐƯỢC TRẢ VỀ trong api/url/tracking-url sau khi User nhập ĐÚNG mã Google Traffic (tức là TrafficSo1 đã tính View + cộng tiền cho bạn!)
+// TUYỆT ĐỐI KHÔNG FALLBACK VỀ LINK st?url=... để chống lộ chữ ký sig_... trên thanh địa chỉ!
 async function createTrafficSo1ProtectedShortLink(destinationUrl) {
   const token = APP_CONFIG.apiToken.trim();
-  const fallbackSt = buildShortenerQuickLink(destinationUrl);
+  const apiUrl = `https://manager.trafficso1.com/api/cong-khai/tao-lien-ket?apikey=${encodeURIComponent(token)}&url=${encodeURIComponent(destinationUrl)}`;
   try {
-    const apiUrl = `https://manager.trafficso1.com/api/cong-khai/tao-lien-ket?apikey=${encodeURIComponent(token)}&url=${encodeURIComponent(destinationUrl)}`;
     const res = await fetch(apiUrl);
     if (res.ok) {
       const data = await res.json();
       if (data && data.id) {
-        return { shortId: data.id, shortUrl: `https://trafficso1.com/${data.id}` };
+        return { ok: true, shortId: data.id, shortUrl: `https://trafficso1.com/${data.id}` };
       }
     }
   } catch (e) {}
-  return { shortId: '', shortUrl: fallbackSt };
+  return { ok: false, shortId: '', shortUrl: '' };
 }
 
-// Khi User bấm Get Key -> Tạo bản ghi nhiệm vụ lấy key kèm chữ ký bí mật 1 lần (secretSig) và IP hiện tại
-function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, destUrl, userIp = '', secretSig = '', shortId = '') {
+// Khi User bấm Get Key -> Tạo bản ghi nhiệm vụ lấy key:
+// BẢO MẬT CHỐNG F12 DEVTOOLS: Chỉ lưu `sigHash` (mã băm 1 chiều), TUYỆT ĐỐI KHÔNG lưu `secretSig` gốc hay `destUrl` có chứa `sig` vào localStorage / Cloud DB!
+function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, safeDestPreview, userIp = '', sigHash = '', shortId = '', taskIdOverride = '') {
   const settings = getSystemSettings();
   const tasks = getAllKeyTasks();
   const task = {
-    id: 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+    id: taskIdOverride || ('task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
     userId: user.id,
     username: user.username,
     gameId: game.id,
@@ -691,9 +707,10 @@ function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, destUr
     keyString: keyString,
     tokenShort: tokenShort,
     trafficShortId: shortId,
-    secretSig: secretSig,
+    sigHash: sigHash,    // Chỉ lưu mã băm 1 chiều của chữ ký, F12 không thể dịch ngược!
     shortUrl: shortUrl,
-    destUrl: destUrl,
+    destUrl: safeDestPreview,
+    startIp: userIp,     // IPv4 tại thời điểm bấm tạo link
     userIp: userIp,
     linkIp: userIp,      // Địa chỉ IP thực tế vượt link này
     ipCheckNote: '',     // Ghi chú Lượt 1/2 hoặc Lượt 2/2 của IP (Được duyệt) hoặc Quá 2 lượt/IP (Không duyệt)
@@ -709,12 +726,12 @@ function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, destUr
   return task;
 }
 
-// LUỒNG CHECK VIEW CHUẨN 100% KHI USER VỀ TỚI TRANG ĐÍCH KEY.HTML:
-// Tại sao chuẩn 100%?
-// 1. Mã Key KHÔNG nằm trên thanh địa chỉ URL (URL chỉ có ?gameId=...&taskId=...&sig=sig_...).
-// 2. Link đích chứa tham số bí mật `sig_...` được lưu kín trên Server `manager.trafficso1.com`.
-// 3. Theo mã nguồn `DcttLwg7.js` của TrafficSo1, trình duyệt của User CHỈ nhận được URL đích có chứa `sig_...` sau khi gọi `POST client.trafficso1.com/api/url/tracking-url` với đáp án từ khoá ĐÚNG (`O.result === true` -> TrafficSo1 cộng tiền vào tài khoản minh220809 của bạn và trả về `O.data_link.url`).
-// 4. Kết hợp kiểm tra 2 View / 1 IP / 24h: Cùng 1 IP làm Lần 1/2 và Lần 2/2 đều được duyệt cộng tiền và hiện Key; từ Lần 3 trở đi trên cùng IP cũ chưa đổi -> Từ chối!
+// LUỒNG CHECK VIEW CHUẨN 100% — 5 LỚP CHỐNG THẤT THOÁT TIỀN KHI USER VỀ TỚI TRANG ĐÍCH KEY.HTML:
+// Lớp 1: Bắt buộc có `trafficShortId` thật từ máy chủ `manager.trafficso1.com` và khớp mã băm 1 chiều `sigHash` (Chống mở F12 lấy link đích).
+// Lớp 2: Kiểm tra thời gian vượt link thực tế >= 35 giây (Trên TrafficSo1 phải tìm Google + đợi đếm ngược 45-60s trên web đích mới có mã; dưới 35s chắc chắn 100% là tool/bypass).
+// Lớp 3: Bắt buộc xác định được IPv4 thật (`isValidIPv4Numeric(cleanIp)`). Nếu dùng AdBlock/Proxy ẩn IP làm rỗng IP -> Từ chối ngay, không tự động duyệt!
+// Lớp 4: Chống đổi IP giữa chừng khi đang vượt link (`task.startIp === cleanIp`). Nếu mở link bằng IP A nhưng nhận mã bằng IP B thì TrafficSo1 không tính tiền -> Từ chối!
+// Lớp 5: Đếm chuẩn tối đa 2 View / 1 IPv4 / 24h trên toàn hệ thống. Chỉ Lượt 1/2 và Lượt 2/2 mới được cộng tiền + hiện Key; từ Lượt 3 trở đi tự động khóa!
 function markTaskReachedDestination(taskId, currentIp = '', providedSig = '') {
   if (!taskId) return null;
   const tasks = getAllKeyTasks();
@@ -722,51 +739,82 @@ function markTaskReachedDestination(taskId, currentIp = '', providedSig = '') {
   if (idx === -1) return null;
 
   const task = tasks[idx];
-  // Nếu link này đã được duyệt hoặc từ chối rồi thì giữ nguyên kết quả, không cộng tiền lặp lại
+  // Nếu link này đã được duyệt hoặc từ chối rồi thì giữ nguyên kết quả, không bao giờ cộng tiền lặp lại
   if (task.linkVisited && (task.moneyStatus === 'approved' || task.moneyStatus === 'rejected')) {
     return task;
   }
 
   const now = Date.now();
   const oneDayAgo = now - 24 * 3600 * 1000;
-  const cleanIp = String(currentIp || task.linkIp || task.userIp || task.arrivalIp || '').trim();
+  const cleanIp = String(currentIp || '').trim();
+  const startIp = String(task.startIp || task.userIp || task.linkIp || '').trim();
   const maxPerIp = 2; // Chuẩn 2 view / 1 IP của TrafficSo1
+  const minBypassSeconds = 35; // Thời gian tối thiểu để giải xong countdown từ khoá trên TrafficSo1
 
   task.linkVisited = true;
   if (!task.completedAt) task.completedAt = now;
   task.updatedAt = now;
-  task.linkIp = cleanIp;
-  task.userIp = cleanIp;
+  if (cleanIp) {
+    task.linkIp = cleanIp;
+    task.userIp = cleanIp;
+  }
 
-  // Kiểm tra 1: Nếu nhiệm vụ có gắn chữ ký bảo mật `secretSig` trong link rút gọn TrafficSo1 mà User mở trang không có đúng `sig` -> Không đi qua bước hoàn thành của TrafficSo1!
-  if (task.secretSig && providedSig !== task.secretSig) {
+  // LỚP 1: Kiểm tra mã băm 1 chiều `sigHash` (hoặc `secretSig` cũ) từ Callback của Server TrafficSo1
+  const expectedHash = task.sigHash || (task.secretSig ? computeSigHash(task.secretSig, task.id) : '');
+  const actualHash = computeSigHash(providedSig, task.id);
+  if (!providedSig || (expectedHash && actualHash !== expectedHash) || !task.trafficShortId) {
     task.moneyStatus = 'rejected';
-    task.ipCheckNote = '✖ Chưa hoàn thành mã nhiệm vụ trên TrafficSo1 (Sai chữ ký Callback) — Không tính tiền';
+    task.ipCheckNote = '✖ Chưa hoàn thành mã nhiệm vụ trên máy chủ TrafficSo1 (Sai chữ ký bảo mật Callback) — Không duyệt tiền';
     tasks[idx] = task;
     localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(tasks));
     pushRemoteDatabase();
     return task;
   }
 
-  // Kiểm tra 2: Đếm xem địa chỉ IP này đã được duyệt cộng tiền bao nhiêu lần trước đó (trong vòng 24h)
-  const approvedCountOnThisIp = cleanIp
-    ? tasks.filter(t =>
-        t.id !== task.id &&
-        t.moneyStatus === 'approved' &&
-        (t.linkIp === cleanIp || t.userIp === cleanIp || t.arrivalIp === cleanIp) &&
-        t.createdAt >= oneDayAgo
-      ).length
-    : 0;
+  // LỚP 2: Kiểm tra thời gian vượt link thực tế (Chống tool bypass nhảy trang dưới 35 giây)
+  const elapsedSeconds = Math.floor((now - (Number(task.createdAt) || now)) / 1000);
+  if (elapsedSeconds < minBypassSeconds) {
+    task.moneyStatus = 'rejected';
+    task.ipCheckNote = `✖ Phát hiện vượt link bất thường (${elapsedSeconds}s < ${minBypassSeconds}s đếm ngược của TrafficSo1) — Không duyệt tiền`;
+    tasks[idx] = task;
+    localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(tasks));
+    pushRemoteDatabase();
+    return task;
+  }
 
-  if (!cleanIp) {
-    task.moneyStatus = 'approved';
-    task.ipCheckNote = `✔ Đã vượt thành công mã link ${task.trafficShortId || ''} trên TrafficSo1 — Tự động duyệt tiền`;
-    creditUserBalance(task.userId, task.rewardAmount, task.username, false);
-  } else if (approvedCountOnThisIp < maxPerIp) {
-    // LƯỢT 1/2 HOẶC LƯỢT 2/2 TRÊN CÙNG IP & ĐÃ GIẢI XONG MÃ TRAFFICSO1 -> TỰ ĐỘNG DUYỆT CỘNG TIỀN LUÔN!
+  // LỚP 3: Bắt buộc phải lấy được địa chỉ IPv4 hợp lệ (Chống chặn IP bằng AdBlock để ăn gian)
+  if (!cleanIp || !isValidIPv4Numeric(cleanIp)) {
+    task.moneyStatus = 'rejected';
+    task.ipCheckNote = '✖ Không xác định được địa chỉ IPv4 hợp lệ (Vui lòng tắt AdBlock/VPN ẩn IP) — Không duyệt tiền';
+    tasks[idx] = task;
+    localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(tasks));
+    pushRemoteDatabase();
+    return task;
+  }
+
+  // LỚP 4: Chống đổi IP giữa chừng trong lúc đang vượt link (khiến TrafficSo1 huỷ phiên view)
+  if (startIp && isValidIPv4Numeric(startIp) && startIp !== cleanIp) {
+    task.moneyStatus = 'rejected';
+    task.ipCheckNote = `✖ Đổi IP giữa chừng khi đang vượt link (Lúc mở: ${startIp} → Lúc xong: ${cleanIp}) làm mất view TrafficSo1 — Không duyệt tiền`;
+    tasks[idx] = task;
+    localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(tasks));
+    pushRemoteDatabase();
+    return task;
+  }
+
+  // LỚP 5: Đếm xem địa chỉ IPv4 này đã được duyệt cộng tiền bao nhiêu lần trong vòng 24h trên toàn hệ thống
+  const approvedCountOnThisIp = tasks.filter(t =>
+    t.id !== task.id &&
+    t.moneyStatus === 'approved' &&
+    (t.linkIp === cleanIp || t.userIp === cleanIp || t.startIp === cleanIp || t.arrivalIp === cleanIp) &&
+    t.createdAt >= oneDayAgo
+  ).length;
+
+  if (approvedCountOnThisIp < maxPerIp) {
+    // LƯỢT 1/2 HOẶC LƯỢT 2/2 TRÊN CÙNG IP & ĐÃ QUA ĐỦ 5 LỚP BẢO MẬT -> TỰ ĐỘNG DUYỆT CỘNG TIỀN!
     const currentTurn = approvedCountOnThisIp + 1;
     task.moneyStatus = 'approved';
-    task.ipCheckNote = `✔ View Chuẩn 100% [Link: ${task.trafficShortId || 'OK'} | IP: ${cleanIp} | Lượt ${currentTurn}/${maxPerIp}] — Tự động duyệt tiền`;
+    task.ipCheckNote = `✔ View Chuẩn 100% [Mã: ${task.trafficShortId} | ${elapsedSeconds}s | IP: ${cleanIp} | Lượt ${currentTurn}/${maxPerIp}] — Tự động duyệt tiền`;
     creditUserBalance(task.userId, task.rewardAmount, task.username, false);
   } else {
     // LƯỢT THỨ 3 TRỞ ĐI TRÊN CÙNG IP CHƯA ĐỔI -> TRAFFICSO1 KHÔNG TRẢ THÊM TIỀN -> KHÔNG DUYỆT!

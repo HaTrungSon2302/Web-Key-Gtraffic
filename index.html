@@ -540,9 +540,17 @@
 
       keyMessage.hidden = true;
 
-      if (!currentFastIp) {
+      if (!currentFastIp || !isValidIPv4Numeric(currentFastIp)) {
         currentFastIp = await fetchCurrentLinkIp();
         renderFastIpStatus();
+      }
+
+      if (!currentFastIp || !isValidIPv4Numeric(currentFastIp)) {
+        keyMessage.hidden = false;
+        keyMessage.style.color = '#ffb6c4';
+        keyMessage.innerHTML = '❌ <strong>Không xác định được địa chỉ IPv4!</strong> Vui lòng tắt AdBlock/Proxy ẩn IP và kiểm tra lại kết nối mạng trước khi Get Key.';
+        showToast('Không lấy được địa chỉ IPv4 hợp lệ!', 'error');
+        return;
       }
 
       const ipSt = getIpUsageStatus(currentFastIp);
@@ -557,40 +565,41 @@
       const tokenInfo = generateSessionTokenHex();
       const randomKey = generateRandomVipKey();
       const secretSig = generateTaskSecretSig();
+      const newTaskId = 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      const sigHash = computeSigHash(secretSig, newTaskId);
 
       getStartBtn.disabled = true;
-      document.getElementById('getButtonText').textContent = '🔗 Đang Tạo Link Rút Gọn...';
+      document.getElementById('getButtonText').textContent = '🔗 Đang Tạo Link Bảo Mật TrafficSo1...';
 
-      const tempDest = buildDestinationUrl(game, randomKey, '', secretSig);
-      const tempShort = buildShortenerQuickLink(tempDest);
-      const taskRecord = createKeyTaskRecord(user, game, randomKey, tokenInfo.short, tempShort, tempDest, currentFastIp, secretSig, '');
-
-      const finalDestUrl = buildDestinationUrl(game, randomKey, taskRecord.id, secretSig);
+      // Tạo URL đích có gắn secretSig CHỈ gửi thẳng lên máy chủ TrafficSo1, tuyệt đối không lưu secretSig vào LocalStorage/DB
+      const finalDestUrl = buildDestinationUrl(game, randomKey, newTaskId, secretSig);
       const apiLink = await createTrafficSo1ProtectedShortLink(finalDestUrl);
-      const finalShortUrl = apiLink.shortUrl;
-
-      const allTasks = getAllKeyTasks();
-      const tIdx = allTasks.findIndex(t => t.id === taskRecord.id);
-      if (tIdx !== -1) {
-        allTasks[tIdx].destUrl = finalDestUrl;
-        allTasks[tIdx].shortUrl = finalShortUrl;
-        allTasks[tIdx].trafficShortId = apiLink.shortId || '';
-        saveAllKeyTasks(allTasks);
-      }
 
       getStartBtn.disabled = false;
       document.getElementById('getButtonText').textContent = 'Get Key';
 
-      document.getElementById('tokenShortId').textContent = apiLink.shortId ? `${apiLink.shortId} (${tokenInfo.short})` : tokenInfo.short;
-      document.getElementById('tokenStepText').textContent = `Tiến Trình Vượt Link: 0 / 1 (Lượt ${ipSt.nextTurn}/2 của IP này)`;
+      if (!apiLink.ok || !apiLink.shortId) {
+        keyMessage.hidden = false;
+        keyMessage.style.color = '#ffb6c4';
+        keyMessage.innerHTML = '❌ <strong>Không kết nối được máy chủ TrafficSo1 để tạo mã link bảo mật!</strong> Vui lòng tắt chặn quảng cáo hoặc thử lại sau vài giây.';
+        showToast('Không tạo được mã link TrafficSo1, vui lòng thử lại!', 'error');
+        return;
+      }
+
+      // Bản lưu vào DB chỉ lưu URL ẩn chữ ký và mã băm 1 chiều sigHash (Mở F12 cũng không thể lấy được chữ ký Callback!)
+      const safeDestPreview = buildDestinationUrl(game, randomKey, newTaskId, '');
+      createKeyTaskRecord(user, game, randomKey, tokenInfo.short, apiLink.shortUrl, safeDestPreview, currentFastIp, sigHash, apiLink.shortId, newTaskId);
+
+      document.getElementById('tokenShortId').textContent = `${apiLink.shortId} (${tokenInfo.short})`;
+      document.getElementById('tokenStepText').textContent = `Tiến Trình Vượt Link: 0 / 1 (Lượt ${ipSt.nextTurn}/2 của IP ${currentFastIp} — Không đổi IP khi đang làm)`;
       document.getElementById('tokenPercentText').textContent = '0%';
       document.getElementById('tokenProgressFill').style.width = '0%';
-      document.getElementById('btnVerifyStepText').textContent = `🔗 Bắt Đầu Vượt Link (Lượt ${ipSt.nextTurn}/2 trên IP này)`;
-      document.getElementById('btnVerifyStep').href = finalShortUrl;
+      document.getElementById('btnVerifyStepText').textContent = `🔗 Bắt Đầu Vượt Link (Lượt ${ipSt.nextTurn}/2 trên IP ${currentFastIp})`;
+      document.getElementById('btnVerifyStep').href = apiLink.shortUrl;
 
       startTokenCountdown(APP_CONFIG.tokenTtl || 600);
       document.getElementById('getkeyPopupOverlay').hidden = false;
-      showToast(`Đã Tạo Link (Lượt ${ipSt.nextTurn}/2 của IP ${currentFastIp || 'hiện tại'})!`);
+      showToast(`Đã Tạo Link Bảo Mật ${apiLink.shortId} (Lượt ${ipSt.nextTurn}/2 của IP ${currentFastIp})!`);
     });
 
     document.getElementById('btnVerifyStep').addEventListener('click', () => {
