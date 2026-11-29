@@ -289,7 +289,15 @@
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
               <h3 style="font-size:1.1rem;font-weight:800;color:#fff;">Danh Sách Lượt Get Key Của User (Xem Lấy Key Hack Gì &amp; Duyệt Tiền)</h3>
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                <input type="text" id="searchTaskUserInput" class="form-input" placeholder="🔍 Tìm kiếm tài khoản User..." style="width:230px;padding:7px 12px;font-size:0.82rem;">
+                <label style="font-size:0.78rem;color:#94a3b8;display:flex;align-items:center;gap:6px;">
+                  Hiển thị:
+                  <select id="taskPageSizeSelect" class="form-input" style="width:auto;padding:6px 10px;font-size:0.8rem;cursor:pointer;">
+                    <option value="10" selected>10 dòng / trang</option>
+                    <option value="20">20 dòng / trang</option>
+                    <option value="50">50 dòng / trang</option>
+                  </select>
+                </label>
+                <input type="text" id="searchTaskUserInput" class="form-input" placeholder="🔍 Tìm tài khoản, game, IP..." style="width:230px;padding:7px 12px;font-size:0.82rem;">
                 <button type="button" class="btn-sm ok" id="btnApproveAllPendingTasks" style="margin:0;padding:7px 12px;">✔ Duyệt Cộng Tiền Tất Cả Lượt Đang Chờ</button>
               </div>
             </div>
@@ -309,6 +317,11 @@
                 </thead>
                 <tbody id="tbodyAdminTasks"></tbody>
               </table>
+            </div>
+            <!-- Thanh phân trang (Sang trang) cho bảng Lượt Get Key -->
+            <div id="tasksPaginationBar" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,0.16);">
+              <div id="tasksPaginationInfo" style="font-size:0.8rem;color:#94a3b8;">Đang tải...</div>
+              <div id="tasksPaginationButtons" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"></div>
             </div>
           </div>
 
@@ -438,10 +451,7 @@
       if (u === APP_CONFIG.adminUsername && p === APP_CONFIG.adminPassword) {
         localStorage.setItem(DB_KEYS.ADMIN_SESSION, 'true');
         showToast('Đăng nhập Admin Dashboard thành công!');
-        document.getElementById('searchTaskUserInput').addEventListener('input', () => renderAdminAll(true));
-    document.getElementById('searchMemberUserInput').addEventListener('input', () => renderAdminAll(true));
-
-    syncAdminAuth();
+        syncAdminAuth();
       } else {
         showToast('Sai tài khoản hoặc mật khẩu Admin!', 'error');
       }
@@ -449,10 +459,7 @@
 
     btnAdminLogout.addEventListener('click', () => {
       localStorage.removeItem(DB_KEYS.ADMIN_SESSION);
-      document.getElementById('searchTaskUserInput').addEventListener('input', () => renderAdminAll(true));
-    document.getElementById('searchMemberUserInput').addEventListener('input', () => renderAdminAll(true));
-
-    syncAdminAuth();
+      syncAdminAuth();
     });
 
     document.querySelectorAll('[data-adm-tab]').forEach(btn => {
@@ -481,6 +488,8 @@
     });
 
     let __lastAdminSnapshot = '';
+    let __currentTaskPage = 1;
+
     function renderAdminAll(forceRender = false) {
       const users = getAllUsers();
       const tasks = getAllKeyTasks();
@@ -489,8 +498,9 @@
 
       const taskSearchKeyword = (document.getElementById('searchTaskUserInput')?.value || '').trim().toLowerCase();
       const memberSearchKeyword = (document.getElementById('searchMemberUserInput')?.value || '').trim().toLowerCase();
+      const taskPageSize = Math.max(1, Number(document.getElementById('taskPageSizeSelect')?.value) || 10);
 
-      const currentSnapshot = JSON.stringify({ users, tasks, withdrawals, settings, taskSearchKeyword, memberSearchKeyword });
+      const currentSnapshot = JSON.stringify({ users, tasks, withdrawals, settings, taskSearchKeyword, memberSearchKeyword, taskPageSize, __currentTaskPage });
       if (!forceRender && currentSnapshot === __lastAdminSnapshot) {
         return;
       }
@@ -504,21 +514,78 @@
       document.getElementById('stApprovedTasksCount').textContent = String(approvedTasks);
       document.getElementById('stPendingWithdraws').textContent = String(pendingWds);
 
-      // 1. Render bảng Lịch sử User lấy key hack gì & Duyệt tiền (Lọc theo ô tìm kiếm User & Ẩn nút Duyệt/Từ chối nếu đã xử lý)
+      // 1. Render bảng Lịch sử User lấy key hack gì & Duyệt tiền (Lọc theo ô tìm kiếm + Giới hạn dòng & Phân trang)
       const tbodyTasks = document.getElementById('tbodyAdminTasks');
+      const pageInfoEl = document.getElementById('tasksPaginationInfo');
+      const pageBtnsEl = document.getElementById('tasksPaginationButtons');
       tbodyTasks.innerHTML = '';
       const filteredTasks = taskSearchKeyword
         ? tasks.filter(t =>
             (t.username || '').toLowerCase().includes(taskSearchKeyword) ||
             (t.gameName || '').toLowerCase().includes(taskSearchKeyword) ||
-            (t.keyString || '').toLowerCase().includes(taskSearchKeyword)
+            (t.keyString || '').toLowerCase().includes(taskSearchKeyword) ||
+            (t.linkIp || t.userIp || t.startIp || '').toLowerCase().includes(taskSearchKeyword)
           )
         : tasks;
 
-      if (filteredTasks.length === 0) {
+      const totalFilteredTasks = filteredTasks.length;
+      const totalTaskPages = Math.max(1, Math.ceil(totalFilteredTasks / taskPageSize));
+      if (__currentTaskPage > totalTaskPages) __currentTaskPage = totalTaskPages;
+      if (__currentTaskPage < 1) __currentTaskPage = 1;
+
+      const startIdx = (__currentTaskPage - 1) * taskPageSize;
+      const endIdx = Math.min(startIdx + taskPageSize, totalFilteredTasks);
+      const pagedTasks = filteredTasks.slice(startIdx, endIdx);
+
+      if (pageInfoEl) {
+        pageInfoEl.innerHTML = totalFilteredTasks === 0
+          ? 'Hiển thị 0 lượt Get Key'
+          : `Hiển thị <strong style="color:#54e4ff;">${startIdx + 1}–${endIdx}</strong> trong tổng số <strong style="color:#fff;">${totalFilteredTasks}</strong> lượt Get Key (Trang <strong style="color:#8ee7c7;">${__currentTaskPage}/${totalTaskPages}</strong>)`;
+      }
+
+      if (pageBtnsEl) {
+        pageBtnsEl.innerHTML = '';
+        const makePageBtn = (label, targetPage, disabled = false, isActive = false) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn-sm ' + (isActive ? 'ok' : '');
+          b.textContent = label;
+          b.disabled = disabled;
+          b.style.margin = '0';
+          b.style.padding = '5px 11px';
+          b.style.fontSize = '0.78rem';
+          if (disabled) {
+            b.style.opacity = '0.45';
+            b.style.cursor = 'not-allowed';
+          }
+          if (!disabled && !isActive) {
+            b.addEventListener('click', () => {
+              __currentTaskPage = targetPage;
+              renderAdminAll(true);
+            });
+          }
+          return b;
+        };
+
+        pageBtnsEl.appendChild(makePageBtn('« Đầu', 1, __currentTaskPage <= 1));
+        pageBtnsEl.appendChild(makePageBtn('‹ Trước', __currentTaskPage - 1, __currentTaskPage <= 1));
+
+        let pStart = Math.max(1, __currentTaskPage - 2);
+        let pEnd = Math.min(totalTaskPages, pStart + 4);
+        if (pEnd - pStart < 4) pStart = Math.max(1, pEnd - 4);
+
+        for (let p = pStart; p <= pEnd; p++) {
+          pageBtnsEl.appendChild(makePageBtn(String(p), p, false, p === __currentTaskPage));
+        }
+
+        pageBtnsEl.appendChild(makePageBtn('Tiếp ›', __currentTaskPage + 1, __currentTaskPage >= totalTaskPages));
+        pageBtnsEl.appendChild(makePageBtn('Cuối »', totalTaskPages, __currentTaskPage >= totalTaskPages));
+      }
+
+      if (pagedTasks.length === 0) {
         tbodyTasks.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:24px;">Không tìm thấy lượt Get Key nào phù hợp.</td></tr>`;
       } else {
-        filteredTasks.forEach(t => {
+        pagedTasks.forEach(t => {
           const tr = document.createElement('tr');
           const visitHtml = t.linkVisited
             ? `<span class="st-pill approved">✔ Đã Tới Trang Key</span>`
@@ -873,7 +940,14 @@
       if (isAdminLogged()) renderAdminAll(false);
     });
 
-    document.getElementById('searchTaskUserInput').addEventListener('input', () => renderAdminAll(true));
+    document.getElementById('searchTaskUserInput').addEventListener('input', () => {
+      __currentTaskPage = 1;
+      renderAdminAll(true);
+    });
+    document.getElementById('taskPageSizeSelect').addEventListener('change', () => {
+      __currentTaskPage = 1;
+      renderAdminAll(true);
+    });
     document.getElementById('searchMemberUserInput').addEventListener('input', () => renderAdminAll(true));
 
     syncAdminAuth();
