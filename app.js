@@ -555,9 +555,11 @@ function saveAllKeyTasks(tasks) {
 // (Đã loại bỏ 100% mọi request chạy ngầm vào sso.trafficso1.com / manager.trafficso1.com để tuyệt đối không bao giờ bị Cloudflare Error 1015!)
 // ============================================================================
 const IP_CACHE_KEY = 'gk_fast_ipv4_quota2_v1';
+const SAVED_OLD_IPS_KEY = 'tizi_vip_saved_old_ips_v1';
+const LAST_PREV_IP_KEY = 'tizi_vip_last_prev_ip_v1';
 
 function isValidIPv4Numeric(ipStr) {
-  return /^([0-9]{1,3}\.){3}[0-9]{1,3}$/.test(String(ipStr || '').trim());
+  return /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/.test(String(ipStr || '').trim());
 }
 
 let __lastKnownFastIp = (function() {
@@ -571,6 +573,75 @@ let __lastKnownFastIp = (function() {
 
 function getInstantCachedIp() {
   return __lastKnownFastIp || '';
+}
+
+// ============================================================================
+// BỘ NHỚ LƯU IP CŨ ĐÃ DÙNG (PHÁT HIỆN IP CŨ TỰ ĐỘNG BÁO 2/2 HẾT LƯỢT!)
+// ============================================================================
+function getSavedOldIpsMap() {
+  try {
+    const raw = localStorage.getItem(SAVED_OLD_IPS_KEY);
+    const map = raw ? JSON.parse(raw) : {};
+    const oneDayAgo = Date.now() - 24 * 3600 * 1000;
+    const cleaned = {};
+    Object.keys(map || {}).forEach(ip => {
+      if (isValidIPv4Numeric(ip) && Number(map[ip]) >= oneDayAgo) {
+        cleaned[ip] = Number(map[ip]);
+      }
+    });
+    return cleaned;
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveOldIpToHistory(ipToSave) {
+  const clean = String(ipToSave || '').trim();
+  if (!clean || !isValidIPv4Numeric(clean)) return;
+  try {
+    const map = getSavedOldIpsMap();
+    map[clean] = Date.now();
+    localStorage.setItem(SAVED_OLD_IPS_KEY, JSON.stringify(map));
+    localStorage.setItem(LAST_PREV_IP_KEY, clean);
+  } catch (e) {}
+}
+
+function getLastSavedPreviousIp(currentIp = '') {
+  try {
+    const cleanCurr = String(currentIp || '').trim();
+    const lastPrev = localStorage.getItem(LAST_PREV_IP_KEY) || '';
+    if (lastPrev && isValidIPv4Numeric(lastPrev) && lastPrev !== cleanCurr) {
+      return lastPrev;
+    }
+    const map = getSavedOldIpsMap();
+    const allOld = Object.keys(map).filter(ip => ip !== cleanCurr).sort((a, b) => map[b] - map[a]);
+    return allOld[0] || lastPrev || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+// Khi phát hiện User đổi từ IP cũ sang IP mới: nếu IP cũ đã từng làm nhiệm vụ (>= 1 lượt), lập tức khoá IP cũ vào danh sách IP Cũ (2/2)
+function handleIpTransitionHistory(oldIp, newIp) {
+  const cleanOld = String(oldIp || '').trim();
+  const cleanNew = String(newIp || '').trim();
+  if (!cleanOld || !cleanNew || cleanOld === cleanNew) return;
+  if (!isValidIPv4Numeric(cleanOld) || !isValidIPv4Numeric(cleanNew)) return;
+
+  try {
+    localStorage.setItem(LAST_PREV_IP_KEY, cleanOld);
+  } catch (e) {}
+
+  // Kiểm tra nếu IP cũ đã có ít nhất 1 lượt làm nhiệm vụ hoặc đã từng bấm Get Key -> Lưu vĩnh viễn vào danh sách IP Cũ (khoá 2/2)
+  const tasks = getAllKeyTasks();
+  const oneDayAgo = Date.now() - 24 * 3600 * 1000;
+  const oldIpWasUsed = tasks.some(t =>
+    t.createdAt >= oneDayAgo &&
+    (t.linkIp === cleanOld || t.userIp === cleanOld || t.startIp === cleanOld)
+  );
+  if (oldIpWasUsed) {
+    saveOldIpToHistory(cleanOld);
+  }
 }
 
 // Bộ nhớ đệm kết quả đối chiếu trực tiếp từ https://checkip.com.vn/ theo từng địa chỉ IPv4
@@ -681,57 +752,127 @@ async function verifyIpWithCheckIpComVn(ipToVerify = '') {
   return null;
 }
 
-// Chạy đua song song (Promise.any) giữa các cổng IPv4 + đối chiếu trực tiếp với https://checkip.com.vn/
-async function fetchCurrentLinkIp() {
+let __ipProbeRotationIdx = 0;
+
+// NÂNG CẤP CHECK IPv4 CHỐNG KẸT CACHE / KEEP-ALIVE SOCKET:
+// 1. Xoay vòng 6 máy chủ IPv4 độc lập hoàn toàn với cache: 'reload' để ép trình duyệt mở kết nối mạng mới (không bị dính IP cũ như khi gọi mãi 1 cổng).
+// 2. Thuật toán Prefer-New-IP: Nếu cổng đầu tiên trả về IP cũ (__lastKnownFastIp), KHÔNG huỷ ngay các cổng còn lại mà chờ thêm 400ms xem có cổng nào nhận ra IP mới vừa đổi không; nếu bất kỳ cổng nào báo IP mới -> cập nhật ngay lập tức giống hệt checkip.com.vn!
+async function fetchCurrentLinkIp(forceFresh = false) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 1600);
-  const ts = Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+  const timeoutId = setTimeout(() => controller.abort(), 1800);
+  const ts = Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+  const fetchMode = forceFresh ? 'reload' : 'no-store';
+  const prevIp = __lastKnownFastIp;
 
-  const p1 = fetch('https://api.ipify.org?format=json&nocache=' + ts, {
-    signal: controller.signal,
-    cache: 'no-store'
-  }).then(async r => {
-    if (!r.ok) throw new Error('e1');
-    const j = await r.json();
-    if (!j || !isValidIPv4Numeric(j.ip)) throw new Error('not v4');
-    return j.ip.trim();
-  });
+  const allProbes = [
+    () => fetch('https://ipv4.icanhazip.com/?_t=' + ts, { signal: controller.signal, cache: fetchMode }).then(async r => {
+      if (!r.ok) throw new Error('p1');
+      const ip = (await r.text()).trim();
+      if (!isValidIPv4Numeric(ip)) throw new Error('v4');
+      return ip;
+    }),
+    () => fetch('https://api.ipify.org?format=json&_t=' + ts, { signal: controller.signal, cache: fetchMode }).then(async r => {
+      if (!r.ok) throw new Error('p2');
+      const j = await r.json();
+      if (!j || !isValidIPv4Numeric(j.ip)) throw new Error('v4');
+      return j.ip.trim();
+    }),
+    () => fetch('https://api4.my-ip.io/v2/ip.json?_t=' + ts, { signal: controller.signal, cache: fetchMode }).then(async r => {
+      if (!r.ok) throw new Error('p3');
+      const j = await r.json();
+      if (!j || !isValidIPv4Numeric(j.ip)) throw new Error('v4');
+      return j.ip.trim();
+    }),
+    () => fetch('https://ipv4.seeip.org/jsonip?_t=' + ts, { signal: controller.signal, cache: fetchMode }).then(async r => {
+      if (!r.ok) throw new Error('p4');
+      const j = await r.json();
+      if (!j || !isValidIPv4Numeric(j.ip)) throw new Error('v4');
+      return j.ip.trim();
+    }),
+    () => fetch('https://v4.ident.me/.json?_t=' + ts, { signal: controller.signal, cache: fetchMode }).then(async r => {
+      if (!r.ok) throw new Error('p5');
+      const j = await r.json();
+      const ip = j && (j.address || j.ip);
+      if (!isValidIPv4Numeric(ip)) throw new Error('v4');
+      return String(ip).trim();
+    }),
+    () => fetch('https://ipwho.is/?_t=' + ts, { signal: controller.signal, cache: fetchMode }).then(async r => {
+      if (!r.ok) throw new Error('p6');
+      const j = await r.json();
+      if (!j || !isValidIPv4Numeric(j.ip)) throw new Error('v4');
+      return j.ip.trim();
+    })
+  ];
 
-  const p2 = fetch('https://ipv4.icanhazip.com/?nocache=' + ts, {
-    signal: controller.signal,
-    cache: 'no-store'
-  }).then(async r => {
-    if (!r.ok) throw new Error('e2');
-    const ip = (await r.text()).trim();
-    if (!isValidIPv4Numeric(ip)) throw new Error('not v4');
-    return ip;
-  });
-
-  const p3 = fetch('https://ipv4.seeip.org/jsonip?nocache=' + ts, {
-    signal: controller.signal,
-    cache: 'no-store'
-  }).then(async r => {
-    if (!r.ok) throw new Error('e3');
-    const j = await r.json();
-    if (!j || !isValidIPv4Numeric(j.ip)) throw new Error('not v4');
-    return j.ip.trim();
-  });
+  // Khi forceFresh=true (bấm nút Check lại hoặc vừa chuyển tab từ checkip.com.vn về), gọi cả 6 cổng cùng lúc; bình thường xoay vòng 3 cổng khác nhau mỗi giây
+  let selectedFactories = [];
+  if (forceFresh) {
+    selectedFactories = allProbes;
+  } else {
+    for (let i = 0; i < 3; i++) {
+      selectedFactories.push(allProbes[(__ipProbeRotationIdx + i) % allProbes.length]);
+    }
+    __ipProbeRotationIdx = (__ipProbeRotationIdx + 2) % allProbes.length;
+  }
 
   try {
-    const fastIp = await Promise.any([p1, p2, p3]);
+    const fastIp = await new Promise((resolve, reject) => {
+      let settled = false;
+      let pending = selectedFactories.length;
+      let fallbackSameIp = '';
+      let graceTimer = null;
+
+      const finish = (ipVal) => {
+        if (settled) return;
+        settled = true;
+        if (graceTimer) clearTimeout(graceTimer);
+        resolve(ipVal);
+      };
+
+      selectedFactories.forEach(fn => {
+        fn().then(ip => {
+          if (settled) return;
+          // Nếu chưa có IP cũ hoặc phát hiện IP MỚI khác IP cũ -> Chốt ngay lập tức!
+          if (!prevIp || ip !== prevIp) {
+            finish(ip);
+            return;
+          }
+          // Nếu cổng này trả về trùng IP cũ, giữ làm dự phòng nhưng chờ thêm 380ms cho các cổng khác trả kết quả mới (tránh dính socket cache của 1 cổng)
+          fallbackSameIp = ip;
+          if (!graceTimer) {
+            graceTimer = setTimeout(() => {
+              if (!settled && fallbackSameIp) finish(fallbackSameIp);
+            }, 380);
+          }
+        }).catch(() => {}).finally(() => {
+          pending--;
+          if (pending <= 0 && !settled) {
+            if (fallbackSameIp) finish(fallbackSameIp);
+            else reject(new Error('all_failed'));
+          }
+        });
+      });
+    });
+
     clearTimeout(timeoutId);
+    controller.abort();
+
+    if (prevIp && fastIp && prevIp !== fastIp) {
+      handleIpTransitionHistory(prevIp, fastIp);
+    }
     __lastKnownFastIp = fastIp;
     try { sessionStorage.setItem(IP_CACHE_KEY, fastIp); } catch (e) {}
-    // Tự động kích hoạt đối chiếu ngầm với https://checkip.com.vn/ ngay khi thấy IP mới
     if (!__checkIpComVnCache[fastIp]) {
       verifyIpWithCheckIpComVn(fastIp).catch(() => {});
     }
     return fastIp;
   } catch (e) {
     clearTimeout(timeoutId);
-    // Nếu các cổng quốc tế nghẽn, lấy trực tiếp từ cổng đối chiếu checkip.com.vn
     const checkIpRes = await verifyIpWithCheckIpComVn('');
     if (checkIpRes && isValidIPv4Numeric(checkIpRes.ip)) {
+      if (prevIp && prevIp !== checkIpRes.ip) {
+        handleIpTransitionHistory(prevIp, checkIpRes.ip);
+      }
       __lastKnownFastIp = checkIpRes.ip;
       try { sessionStorage.setItem(IP_CACHE_KEY, checkIpRes.ip); } catch (err) {}
       return checkIpRes.ip;
@@ -740,32 +881,61 @@ async function fetchCurrentLinkIp() {
   }
 }
 
-// Đếm xem địa chỉ IP hiện tại đã được duyệt cộng tiền bao nhiêu lần (tối đa 2 lần / 1 IP / 24h)
-// - Chỉ tính những lượt đã duyệt thành công (moneyStatus === 'approved') trong 24h
-// - Lần 1/2 và Lần 2/2 trên cùng IP: Cho phép Get Key và được cộng tiền cả 2 lần!
-// - Sau khi đủ 2/2 lần: Báo User đổi sang IP mới để làm tiếp 2 lần nữa!
+// Đếm xem địa chỉ IP hiện tại đã làm bao nhiêu lần + Kiểm tra Bộ Nhớ IP Cũ:
+// - Nếu IP này đã làm đủ 2/2 lần -> Lưu vào danh sách IP Cũ và báo 2/2!
+// - Nếu IP này nằm trong Danh Sách IP Cũ Đã Lưu (hoặc đã từng làm trước đó rồi User đã đổi sang IP khác) -> Tự động báo 2/2 (Phát hiện IP cũ)!
 function getIpUsageStatus(clientIp) {
   const maxPerIp = 2; // Web bên thứ 3 tính 2 view / 1 IP
   const cleanIp = String(clientIp || '').trim();
   if (!cleanIp || !isValidIPv4Numeric(cleanIp)) {
-    return { usedCount: 0, maxPerIp, remaining: maxPerIp, allowed: true, nextTurn: 1 };
+    return { usedCount: 0, maxPerIp, remaining: maxPerIp, allowed: true, nextTurn: 1, isOldIp: false };
   }
   const tasks = getAllKeyTasks();
   const oneDayAgo = Date.now() - 24 * 3600 * 1000;
+  const savedOldMap = getSavedOldIpsMap();
 
-  const usedCount = tasks.filter(t => {
+  const approvedTasksOnIp = tasks.filter(t => {
     if (t.createdAt < oneDayAgo) return false;
     if (t.moneyStatus !== 'approved') return false;
-    const tIp = t.linkIp || t.userIp || t.arrivalIp || '';
+    const tIp = t.linkIp || t.userIp || t.startIp || t.arrivalIp || '';
     return tIp === cleanIp;
-  }).length;
+  });
+
+  const rawApprovedCount = approvedTasksOnIp.length;
+  if (rawApprovedCount >= maxPerIp) {
+    saveOldIpToHistory(cleanIp);
+  }
+
+  // Kiểm tra xem IP này có phải là IP cũ mà User đã từng dùng rồi đổi sang IP khác hay không
+  let retiredByNewerIp = false;
+  if (rawApprovedCount >= 1) {
+    const latestOnThisIp = Math.max(...approvedTasksOnIp.map(t => Number(t.createdAt) || 0));
+    // Nếu sau khi dùng IP này, hệ thống ghi nhận User đã chuyển sang 1 IP khác để làm nhiệm vụ -> IP này trở thành IP Cũ!
+    const currentUser = getCurrentUser();
+    retiredByNewerIp = tasks.some(t => {
+      if (t.createdAt <= latestOnThisIp) return false;
+      if (currentUser && t.userId !== currentUser.id && (t.username || '').toLowerCase() !== (currentUser.username || '').toLowerCase()) {
+        return false;
+      }
+      const tIp = t.linkIp || t.userIp || t.startIp || '';
+      return Boolean(tIp && tIp !== cleanIp);
+    });
+    if (retiredByNewerIp) {
+      saveOldIpToHistory(cleanIp);
+    }
+  }
+
+  const isOldSaved = Boolean(savedOldMap[cleanIp] || retiredByNewerIp || rawApprovedCount >= maxPerIp);
+  const usedCount = isOldSaved ? Math.max(maxPerIp, rawApprovedCount) : rawApprovedCount;
 
   return {
     usedCount,
+    rawApprovedCount,
     maxPerIp,
     remaining: Math.max(0, maxPerIp - usedCount),
-    allowed: usedCount < maxPerIp,
-    nextTurn: usedCount + 1
+    allowed: usedCount < maxPerIp && !isOldSaved,
+    nextTurn: usedCount + 1,
+    isOldIp: isOldSaved
   };
 }
 
@@ -936,7 +1106,8 @@ function markTaskReachedDestination(taskId, currentIp = '', providedSig = '', ch
     return task;
   }
 
-  // LỚP 5: Đếm xem địa chỉ IPv4 (đã đối chiếu checkip.com.vn) này đã được duyệt cộng tiền bao nhiêu lần trong vòng 24h
+  // LỚP 5: Đếm xem địa chỉ IPv4 (đã đối chiếu checkip.com.vn) này đã được duyệt cộng tiền bao nhiêu lần trong vòng 24h hoặc có nằm trong Danh sách IP cũ đã khoá 2/2 không
+  const savedOldMap = getSavedOldIpsMap();
   const approvedCountOnThisIp = tasks.filter(t =>
     t.id !== task.id &&
     t.moneyStatus === 'approved' &&
@@ -946,16 +1117,20 @@ function markTaskReachedDestination(taskId, currentIp = '', providedSig = '', ch
 
   const ispLabel = task.checkipIsp ? ` • ${task.checkipIsp}${task.checkipRegion ? ' - ' + task.checkipRegion : ''}` : '';
 
-  if (approvedCountOnThisIp < maxPerIp) {
+  if (approvedCountOnThisIp < maxPerIp && !savedOldMap[cleanIp]) {
     // LƯỢT 1/2 HOẶC LƯỢT 2/2 TRÊN CÙNG IP & ĐÃ ĐỐI CHIẾU CHUẨN CHECKIP.COM.VN -> TỰ ĐỘNG DUYỆT CỘNG TIỀN!
     const currentTurn = approvedCountOnThisIp + 1;
     task.moneyStatus = 'approved';
     task.ipCheckNote = `✔ Chuẩn checkip.com.vn: ${cleanIp}${ispLabel} | Mã: ${task.trafficShortId} (${elapsedSeconds}s) | Lượt ${currentTurn}/${maxPerIp} — Tự động duyệt tiền`;
     creditUserBalance(task.userId, task.rewardAmount, task.username, false);
+    if (currentTurn >= maxPerIp) {
+      saveOldIpToHistory(cleanIp);
+    }
   } else {
-    // LƯỢT THỨ 3 TRỞ ĐI TRÊN CÙNG IP CHƯA ĐỔI -> TRAFFICSO1 KHÔNG TRẢ THÊM TIỀN -> KHÔNG DUYỆT!
+    // ĐÃ ĐỦ 2/2 LƯỢT HOẶC TRÙNG IP CŨ ĐÃ LƯU -> KHÔNG DUYỆT!
+    saveOldIpToHistory(cleanIp);
     task.moneyStatus = 'rejected';
-    task.ipCheckNote = `✖ Đối chiếu checkip.com.vn: IP ${cleanIp}${ispLabel} đã hết 2/2 lượt tính tiền (Lượt thứ ${approvedCountOnThisIp + 1}) — Không duyệt tiền`;
+    task.ipCheckNote = `✖ Phát hiện IP Cũ Đã Dùng 2/2 (${cleanIp}${ispLabel}) — Không duyệt tiền`;
   }
 
   tasks[idx] = task;

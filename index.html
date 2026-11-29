@@ -33,12 +33,14 @@
                     Số Dư Ví: <strong id="userBalanceText" style="color:#54e4ff;">0 đ</strong>
                   </div>
                   <div style="font-size:0.75rem;color:#94a3b8;margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <span>🌐 IP (Chuẩn checkip.com.vn): <code id="userIpText" style="color:#a8f3ee;font-weight:700;">...</code></span>
+                    <span>🌐 IP Hiện Tại: <code id="userIpText" style="color:#a8f3ee;font-weight:700;">...</code></span>
+                    <button type="button" id="btnForceRefreshIp" style="font-size:0.68rem;padding:1px 7px;border-radius:6px;background:rgba(37,99,235,0.28);color:#54e4ff;border:1px solid rgba(84,228,255,0.45);cursor:pointer;font-weight:700;">🔄 Cập Nhật IP Ngay</button>
                     <span id="userIpIspBadge" style="font-size:0.68rem;padding:1px 6px;border-radius:6px;background:rgba(56,189,248,0.14);color:#7dd3fc;border:1px solid rgba(125,211,252,0.3);font-weight:600;">Đang đối chiếu checkip.com.vn...</span>
                     <a id="userCheckIpLink" href="https://checkip.com.vn/" target="_blank" rel="noopener" style="font-size:0.68rem;color:#54e4ff;text-decoration:underline;font-weight:700;">🔗 Xem trên checkip.com.vn</a>
                   </div>
-                  <div style="margin-top:3px;">
+                  <div style="margin-top:3px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                     <span id="userIpQuotaBadge" style="font-size:0.7rem;padding:1px 7px;border-radius:999px;background:rgba(16,185,129,0.16);color:#8ee7c7;border:1px solid rgba(142,231,199,0.4);font-weight:700;">0/2 lượt (Làm 2 lần mới đổi IP)</span>
+                    <span id="userOldIpWrap" style="font-size:0.7rem;color:#cbd5e1;" hidden>🕒 IP Cũ Đã Lưu: <code id="userOldIpText" style="color:#ffe699;font-weight:700;">—</code></span>
                   </div>
                 </div>
               </div>
@@ -474,6 +476,8 @@
       const badgeEl = document.getElementById('userIpQuotaBadge');
       const ispEl = document.getElementById('userIpIspBadge');
       const linkEl = document.getElementById('userCheckIpLink');
+      const oldIpWrap = document.getElementById('userOldIpWrap');
+      const oldIpEl = document.getElementById('userOldIpText');
       if (!ipEl || !badgeEl) return;
 
       ipEl.textContent = currentFastIp || 'Đang lấy IP...';
@@ -494,35 +498,46 @@
         }
       }
 
+      if (oldIpWrap && oldIpEl) {
+        const prevIp = getLastSavedPreviousIp(currentFastIp);
+        const oldCount = Object.keys(getSavedOldIpsMap()).length;
+        if (prevIp) {
+          oldIpWrap.hidden = false;
+          oldIpEl.textContent = oldCount > 1 ? `${prevIp} (Đã khoá ${oldCount} IP cũ)` : prevIp;
+        } else {
+          oldIpWrap.hidden = true;
+        }
+      }
+
       const st = getIpUsageStatus(currentFastIp);
 
-      if (st.usedCount === 0) {
-        badgeEl.textContent = `✔ 0/${st.maxPerIp} lượt (Làm đủ 2 lần trên IP này mới đổi IP)`;
+      if (st.usedCount === 0 && !st.isOldIp) {
+        badgeEl.textContent = `✔ 0/${st.maxPerIp} lượt (IP mới hợp lệ — Làm đủ 2 lần mới đổi IP)`;
         badgeEl.style.background = 'rgba(16,185,129,0.16)';
         badgeEl.style.color = '#8ee7c7';
         badgeEl.style.borderColor = 'rgba(142,231,199,0.4)';
-      } else if (st.usedCount === 1) {
+      } else if (st.usedCount === 1 && !st.isOldIp) {
         badgeEl.textContent = `⚡ 1/${st.maxPerIp} lượt (Còn 1 lượt nữa trên IP này — Chưa cần đổi IP!)`;
         badgeEl.style.background = 'rgba(37,99,235,0.25)';
         badgeEl.style.color = '#54e4ff';
         badgeEl.style.borderColor = 'rgba(84,228,255,0.5)';
       } else {
-        badgeEl.textContent = `❌ ${st.usedCount}/${st.maxPerIp} lượt (Đã đủ 2 lần — Hãy đổi IP 4G mới để làm tiếp!)`;
+        badgeEl.textContent = `❌ 2/${st.maxPerIp} lượt (Phát hiện IP Cũ Đã Dùng — Hãy đổi sang IP 4G mới để làm tiếp!)`;
         badgeEl.style.background = 'rgba(244,63,94,0.2)';
         badgeEl.style.color = '#ffb6c4';
         badgeEl.style.borderColor = 'rgba(255,182,196,0.5)';
       }
     }
 
-    async function pollFastIpSilent() {
-      if (__checkingIpLock) return;
+    async function pollFastIpSilent(forceFresh = false) {
+      if (__checkingIpLock && !forceFresh) return;
       __checkingIpLock = true;
       const oldIp = currentFastIp;
       try {
-        const ip = await fetchCurrentLinkIp();
+        const ip = await fetchCurrentLinkIp(Boolean(forceFresh));
         if (ip) {
           currentFastIp = ip;
-          if (!getCachedCheckIpComVnInfo(ip)) {
+          if (!getCachedCheckIpComVnInfo(ip) || forceFresh) {
             verifyIpWithCheckIpComVn(ip).then(() => renderFastIpStatus()).catch(() => {});
           }
         }
@@ -535,10 +550,26 @@
       }
     }
 
-    pollFastIpSilent();
-    setInterval(pollFastIpSilent, 1000);
-    window.addEventListener('focus', pollFastIpSilent);
-    window.addEventListener('online', pollFastIpSilent);
+    const btnForceRefreshIp = document.getElementById('btnForceRefreshIp');
+    if (btnForceRefreshIp) {
+      btnForceRefreshIp.addEventListener('click', async () => {
+        btnForceRefreshIp.textContent = '⏳ Đang quét IP mới...';
+        await pollFastIpSilent(true);
+        btnForceRefreshIp.textContent = '🔄 Cập Nhật IP Ngay';
+      });
+    }
+
+    pollFastIpSilent(true);
+    setInterval(() => pollFastIpSilent(false), 1000);
+    window.addEventListener('focus', () => pollFastIpSilent(true));
+    window.addEventListener('pageshow', () => pollFastIpSilent(true));
+    window.addEventListener('online', () => pollFastIpSilent(true));
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) pollFastIpSilent(true);
+    });
+    if (navigator.connection && typeof navigator.connection.addEventListener === 'function') {
+      navigator.connection.addEventListener('change', () => pollFastIpSilent(true));
+    }
     window.addEventListener('offline', () => {
       __lastKnownFastIp = '';
       try { sessionStorage.removeItem(IP_CACHE_KEY); } catch (e) {}
@@ -566,8 +597,12 @@
 
       keyMessage.hidden = true;
 
-      if (!currentFastIp || !isValidIPv4Numeric(currentFastIp)) {
-        currentFastIp = await fetchCurrentLinkIp();
+      // Nếu IP chưa có hoặc đang báo 2/2 (IP cũ), ép quét lại 6 cổng IP mới ngay lập tức (forceFresh = true) phòng trường hợp User vừa đổi IP trên checkip.com.vn xong bấm luôn
+      if (!currentFastIp || !isValidIPv4Numeric(currentFastIp) || !getIpUsageStatus(currentFastIp).allowed) {
+        const freshIp = await fetchCurrentLinkIp(true);
+        if (freshIp && isValidIPv4Numeric(freshIp)) {
+          currentFastIp = freshIp;
+        }
         renderFastIpStatus();
       }
 
@@ -583,8 +618,8 @@
       if (!ipSt.allowed) {
         keyMessage.hidden = false;
         keyMessage.style.color = '#ffb6c4';
-        keyMessage.innerHTML = `❌ <strong>IP <code>${escapeHtml(currentFastIp)}</code> đã làm đủ ${ipSt.usedCount}/${ipSt.maxPerIp} lần!</strong> Vui lòng bật/tắt chế độ máy bay để đổi IP 4G mới rồi làm tiếp 2 lần nữa.`;
-        showToast(`IP ${currentFastIp} đã làm đủ 2/2 lần — Hãy đổi IP mới để làm tiếp!`, 'error');
+        keyMessage.innerHTML = `❌ <strong>Phát hiện IP Cũ Đã Dùng 2/${ipSt.maxPerIp} (<code>${escapeHtml(currentFastIp)}</code>)!</strong> Vui lòng bật/tắt chế độ máy bay để đổi sang IP 4G mới rồi làm tiếp 2 lần nữa.`;
+        showToast(`Phát hiện IP Cũ (${currentFastIp}) đã khoá 2/2 — Hãy đổi IP mới!`, 'error');
         return;
       }
 
