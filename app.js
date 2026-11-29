@@ -459,48 +459,105 @@ function saveAllKeyTasks(tasks) {
 }
 
 // ============================================================================
-// HÀM LẤY IPv4 NGẦM ĐỂ KIỂM TRA TỪNG LINK GET KEY (KHÁC IP THÌ DUYỆT, TRÙNG IP THÌ THÔI)
+// CHECK IPv4 TỐC ĐỘ CAO & QUY TẮC: 1 IP LÀM ĐƯỢC 2 LẦN (LẦN 1 & LẦN 2 ĐỀU CỘNG TIỀN, XONG 2 LẦN MỚI ĐỔI IP LÀM TIẾP)
 // ============================================================================
+const IP_CACHE_KEY = 'gk_fast_ipv4_quota2_v1';
+
 function isValidIPv4Numeric(ipStr) {
   return /^([0-9]{1,3}\.){3}[0-9]{1,3}$/.test(String(ipStr || '').trim());
 }
 
-async function fetchCurrentLinkIp() {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 2000);
-  const ts = Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+let __lastKnownFastIp = (function() {
   try {
-    const r = await fetch('https://api.ipify.org?format=json&nocache=' + ts, {
-      signal: controller.signal,
-      cache: 'no-store'
-    });
-    if (r.ok) {
-      const j = await r.json();
-      if (j && isValidIPv4Numeric(j.ip)) {
-        clearTimeout(timeoutId);
-        return j.ip.trim();
-      }
-    }
-  } catch (e) {}
-  try {
-    const r2 = await fetch('https://ipv4.icanhazip.com/?nocache=' + ts, {
-      signal: controller.signal,
-      cache: 'no-store'
-    });
-    if (r2.ok) {
-      const ip = (await r2.text()).trim();
-      if (isValidIPv4Numeric(ip)) {
-        clearTimeout(timeoutId);
-        return ip;
-      }
-    }
-  } catch (e) {}
-  clearTimeout(timeoutId);
-  return '';
+    const saved = sessionStorage.getItem(IP_CACHE_KEY);
+    return isValidIPv4Numeric(saved) ? saved : '';
+  } catch (e) {
+    return '';
+  }
+})();
+
+function getInstantCachedIp() {
+  return __lastKnownFastIp || '';
 }
 
-// Khi User bấm Get Key -> Tạo bản ghi nhiệm vụ lấy key
-function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, destUrl) {
+// Chạy đua song song (Promise.any) giữa 3 cổng chuyên IPv4 tốc độ cao nhất để lấy IP dạng số ngay tức thì (<150ms), không dùng WebRTC STUN để tránh nhảy lùi về IP cũ
+async function fetchCurrentLinkIp() {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 1600);
+  const ts = Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+
+  const p1 = fetch('https://api.ipify.org?format=json&nocache=' + ts, {
+    signal: controller.signal,
+    cache: 'no-store'
+  }).then(async r => {
+    if (!r.ok) throw new Error('e1');
+    const j = await r.json();
+    if (!j || !isValidIPv4Numeric(j.ip)) throw new Error('not v4');
+    return j.ip.trim();
+  });
+
+  const p2 = fetch('https://ipv4.icanhazip.com/?nocache=' + ts, {
+    signal: controller.signal,
+    cache: 'no-store'
+  }).then(async r => {
+    if (!r.ok) throw new Error('e2');
+    const ip = (await r.text()).trim();
+    if (!isValidIPv4Numeric(ip)) throw new Error('not v4');
+    return ip;
+  });
+
+  const p3 = fetch('https://ipv4.seeip.org/jsonip?nocache=' + ts, {
+    signal: controller.signal,
+    cache: 'no-store'
+  }).then(async r => {
+    if (!r.ok) throw new Error('e3');
+    const j = await r.json();
+    if (!j || !isValidIPv4Numeric(j.ip)) throw new Error('not v4');
+    return j.ip.trim();
+  });
+
+  try {
+    const fastIp = await Promise.any([p1, p2, p3]);
+    clearTimeout(timeoutId);
+    __lastKnownFastIp = fastIp;
+    try { sessionStorage.setItem(IP_CACHE_KEY, fastIp); } catch (e) {}
+    return fastIp;
+  } catch (e) {
+    clearTimeout(timeoutId);
+    return '';
+  }
+}
+
+// Đếm xem địa chỉ IP hiện tại đã làm được bao nhiêu lần (tối đa 2 lần / 1 IP / 24h)
+// - Lần 1/2 và Lần 2/2 trên cùng IP: Cho phép Get Key và được cộng tiền cả 2 lần!
+// - Sau khi đủ 2/2 lần: Báo User đổi sang IP mới để làm tiếp 2 lần nữa!
+function getIpUsageStatus(clientIp) {
+  const maxPerIp = 2; // Web bên thứ 3 tính 2 view / 1 IP
+  const cleanIp = String(clientIp || '').trim();
+  if (!cleanIp) {
+    return { usedCount: 0, maxPerIp, remaining: maxPerIp, allowed: true, nextTurn: 1 };
+  }
+  const tasks = getAllKeyTasks();
+  const oneDayAgo = Date.now() - 24 * 3600 * 1000;
+
+  const usedCount = tasks.filter(t => {
+    if (t.createdAt < oneDayAgo) return false;
+    if (t.moneyStatus !== 'approved' && !t.linkVisited) return false;
+    const tIp = t.linkIp || t.userIp || t.arrivalIp || '';
+    return tIp === cleanIp;
+  }).length;
+
+  return {
+    usedCount,
+    maxPerIp,
+    remaining: Math.max(0, maxPerIp - usedCount),
+    allowed: usedCount < maxPerIp,
+    nextTurn: usedCount + 1
+  };
+}
+
+// Khi User bấm Get Key -> Tạo bản ghi nhiệm vụ lấy key kèm IP hiện tại
+function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, destUrl, userIp = '') {
   const settings = getSystemSettings();
   const tasks = getAllKeyTasks();
   const task = {
@@ -514,8 +571,9 @@ function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, destUr
     tokenShort: tokenShort,
     shortUrl: shortUrl,
     destUrl: destUrl,
-    linkIp: '',          // Địa chỉ IP thực tế vượt link này
-    ipCheckNote: '',     // Ghi chú Khác IP (Được duyệt) hoặc Trùng IP (Không duyệt)
+    userIp: userIp,
+    linkIp: userIp,      // Địa chỉ IP thực tế vượt link này
+    ipCheckNote: '',     // Ghi chú Lượt 1/2 hoặc Lượt 2/2 của IP (Được duyệt) hoặc Quá 2 lượt/IP (Không duyệt)
     rewardAmount: Number(settings.rewardPerKey) || APP_CONFIG.defaultRewardPerKey,
     linkVisited: false,
     moneyStatus: 'pending', // 'pending' | 'approved' | 'rejected'
@@ -529,9 +587,9 @@ function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, destUr
 }
 
 // KHI USER VƯỢT XONG TỚI TRANG ĐÍCH KEY.HTML:
-// Tự động check IP của từng link Get Key:
-// - Nếu KHÁC IP với các link đã duyệt trước đó trong ngày -> TỰ ĐỘNG DUYỆT CỘNG TIỀN LUÔN ('approved')!
-// - Nếu TRÙNG IP cũ đã từng được duyệt trước đó -> KHÔNG DUYỆT ('rejected')!
+// Tự động check IP theo đúng quy tắc 2 View / 1 IP:
+// - Nếu IP này mới làm Lần 1/2 hoặc Lần 2/2 trong ngày -> TỰ ĐỘNG DUYỆT CỘNG TIỀN LUÔN ('approved')!
+// - Nếu IP này đã đủ 2/2 lần mà cố vượt lần thứ 3 trên cùng IP chưa đổi -> KHÔNG DUYỆT ('rejected')!
 function markTaskReachedDestination(taskId, currentIp = '') {
   if (!taskId) return null;
   const tasks = getAllKeyTasks();
@@ -547,40 +605,41 @@ function markTaskReachedDestination(taskId, currentIp = '') {
   const now = Date.now();
   const oneDayAgo = now - 24 * 3600 * 1000;
   const cleanIp = String(currentIp || task.linkIp || task.userIp || task.arrivalIp || '').trim();
+  const maxPerIp = 2; // Chuẩn 2 view / 1 IP
 
   task.linkVisited = true;
   if (!task.completedAt) task.completedAt = now;
   task.updatedAt = now;
   task.linkIp = cleanIp;
+  task.userIp = cleanIp;
 
-  // Kiểm tra xem địa chỉ IP này đã từng xuất hiện ở một link Get Key nào được duyệt trước đó (trong vòng 24h) hay chưa
-  const duplicateTask = cleanIp
-    ? tasks.find(t =>
+  // Đếm xem địa chỉ IP này đã được duyệt cộng tiền bao nhiêu lần trước đó (trong vòng 24h)
+  const approvedCountOnThisIp = cleanIp
+    ? tasks.filter(t =>
         t.id !== task.id &&
         t.moneyStatus === 'approved' &&
         (t.linkIp === cleanIp || t.userIp === cleanIp || t.arrivalIp === cleanIp) &&
         t.createdAt >= oneDayAgo
-      )
-    : null;
+      ).length
+    : 0;
 
   if (!cleanIp) {
-    // Nếu không lấy được IP thì vẫn tự động duyệt cho lượt đã tới trang đích
     task.moneyStatus = 'approved';
     task.ipCheckNote = '✔ Đã hoàn thành tới trang Key — Tự động duyệt tiền';
     creditUserBalance(task.userId, task.rewardAmount, task.username, false);
-  } else if (!duplicateTask) {
-    // KHÁC IP (IP mới chưa trùng với bất kỳ link nào đã duyệt) -> TỰ ĐỘNG DUYỆT CỘNG TIỀN LUÔN!
+  } else if (approvedCountOnThisIp < maxPerIp) {
+    // LƯỢT 1/2 HOẶC LƯỢT 2/2 TRÊN CÙNG IP -> TỰ ĐỘNG DUYỆT CỘNG TIỀN LUÔN!
+    const currentTurn = approvedCountOnThisIp + 1;
     task.moneyStatus = 'approved';
-    task.ipCheckNote = `✔ IP Mới (${cleanIp}) — Khác IP, Tự động duyệt tiền`;
+    task.ipCheckNote = `✔ IP: ${cleanIp} (Lượt ${currentTurn}/${maxPerIp} của IP này) — Tự động duyệt tiền`;
     creditUserBalance(task.userId, task.rewardAmount, task.username, false);
   } else {
-    // TRÙNG IP với link đã duyệt trước đó -> KHÔNG DUYỆT!
+    // LƯỢT THỨ 3 TRỞ ĐI TRÊN CÙNG IP CHƯA ĐỔI -> KHÔNG DUYỆT!
     task.moneyStatus = 'rejected';
-    task.ipCheckNote = `✖ Trùng IP cũ (${cleanIp}) — Không duyệt tiền`;
+    task.ipCheckNote = `✖ IP: ${cleanIp} đã hết 2/2 lượt (Lượt thứ ${approvedCountOnThisIp + 1}) — Không duyệt tiền`;
   }
 
   tasks[idx] = task;
-  // Lưu cả Users và Tasks cùng lúc rồi mới push 1 lần duy nhất để không bao giờ bị lệch tiền!
   localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(tasks));
   pushRemoteDatabase();
   return task;

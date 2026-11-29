@@ -32,6 +32,10 @@
                   <div style="font-size:0.78rem;color:#94a3b8;margin-top:1px;">
                     Số Dư Ví: <strong id="userBalanceText" style="color:#54e4ff;">0 đ</strong>
                   </div>
+                  <div style="font-size:0.75rem;color:#94a3b8;margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span>🌐 IP: <code id="userIpText" style="color:#a8f3ee;font-weight:700;">...</code></span>
+                    <span id="userIpQuotaBadge" style="font-size:0.7rem;padding:1px 7px;border-radius:999px;background:rgba(16,185,129,0.16);color:#8ee7c7;border:1px solid rgba(142,231,199,0.4);font-weight:700;">0/2 lượt (Làm 2 lần mới đổi IP)</span>
+                  </div>
                 </div>
               </div>
               <button type="button" id="btnLogoutUser" class="action" style="min-height:34px;padding:6px 12px;font-size:0.78rem;">
@@ -249,6 +253,7 @@
       document.getElementById('userAvatarChar').textContent = user.username.charAt(0).toUpperCase();
       document.getElementById('userDisplayName').textContent = user.username;
       document.getElementById('userBalanceText').textContent = formatVND(user.balance);
+      renderFastIpStatus();
 
       const badge = document.getElementById('userStatusBadge');
       if (user.status === 'approved') {
@@ -421,8 +426,67 @@
 
     let currentActiveTaskId = '';
 
-    // Bấm Get Key -> Tạo Quick Link rút gọn (Đã loại bỏ hoàn toàn Check IP)
-    getKeyForm.addEventListener('submit', (e) => {
+    // ============================================================================
+    // CHECK IPv4 SIÊU NHANH (<150ms) & HƯỚNG DẪN USER LÀM ĐỦ 2 LẦN MỚI ĐỔI IP
+    // ============================================================================
+    let currentFastIp = getInstantCachedIp();
+    let __checkingIpLock = false;
+
+    function renderFastIpStatus() {
+      const ipEl = document.getElementById('userIpText');
+      const badgeEl = document.getElementById('userIpQuotaBadge');
+      if (!ipEl || !badgeEl) return;
+
+      ipEl.textContent = currentFastIp || 'Đang lấy IP...';
+      const st = getIpUsageStatus(currentFastIp);
+
+      if (st.usedCount === 0) {
+        badgeEl.textContent = `✔ 0/${st.maxPerIp} lượt (Làm đủ 2 lần trên IP này mới đổi IP)`;
+        badgeEl.style.background = 'rgba(16,185,129,0.16)';
+        badgeEl.style.color = '#8ee7c7';
+        badgeEl.style.borderColor = 'rgba(142,231,199,0.4)';
+      } else if (st.usedCount === 1) {
+        badgeEl.textContent = `⚡ 1/${st.maxPerIp} lượt (Còn 1 lượt nữa trên IP này — Chưa cần đổi IP!)`;
+        badgeEl.style.background = 'rgba(37,99,235,0.25)';
+        badgeEl.style.color = '#54e4ff';
+        badgeEl.style.borderColor = 'rgba(84,228,255,0.5)';
+      } else {
+        badgeEl.textContent = `❌ ${st.usedCount}/${st.maxPerIp} lượt (Đã đủ 2 lần — Hãy đổi IP 4G mới để làm tiếp!)`;
+        badgeEl.style.background = 'rgba(244,63,94,0.2)';
+        badgeEl.style.color = '#ffb6c4';
+        badgeEl.style.borderColor = 'rgba(255,182,196,0.5)';
+      }
+    }
+
+    async function pollFastIpSilent() {
+      if (__checkingIpLock) return;
+      __checkingIpLock = true;
+      const oldIp = currentFastIp;
+      try {
+        const ip = await fetchCurrentLinkIp();
+        if (ip) {
+          currentFastIp = ip;
+        }
+        renderFastIpStatus();
+        if (oldIp && currentFastIp && oldIp !== currentFastIp) {
+          keyMessage.hidden = true;
+        }
+      } catch (e) {} finally {
+        __checkingIpLock = false;
+      }
+    }
+
+    pollFastIpSilent();
+    setInterval(pollFastIpSilent, 1000);
+    window.addEventListener('focus', pollFastIpSilent);
+    window.addEventListener('online', pollFastIpSilent);
+    window.addEventListener('offline', () => {
+      __lastKnownFastIp = '';
+      try { sessionStorage.removeItem(IP_CACHE_KEY); } catch (e) {}
+    });
+
+    // Bấm Get Key -> Cho phép 1 IP làm đúng 2 lần (Lần 1 và Lần 2). Sang lần thứ 3 trên cùng IP mới chặn nhắc đổi IP!
+    getKeyForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const user = getCurrentUser();
       if (!user || user.status !== 'approved') {
@@ -436,12 +500,26 @@
 
       keyMessage.hidden = true;
 
+      if (!currentFastIp) {
+        currentFastIp = await fetchCurrentLinkIp();
+        renderFastIpStatus();
+      }
+
+      const ipSt = getIpUsageStatus(currentFastIp);
+      if (!ipSt.allowed) {
+        keyMessage.hidden = false;
+        keyMessage.style.color = '#ffb6c4';
+        keyMessage.innerHTML = `❌ <strong>IP <code>${escapeHtml(currentFastIp)}</code> đã làm đủ ${ipSt.usedCount}/${ipSt.maxPerIp} lần!</strong> Vui lòng bật/tắt chế độ máy bay để đổi IP 4G mới rồi làm tiếp 2 lần nữa.`;
+        showToast(`IP ${currentFastIp} đã làm đủ 2/2 lần — Hãy đổi IP mới để làm tiếp!`, 'error');
+        return;
+      }
+
       const tokenInfo = generateSessionTokenHex();
       const randomKey = generateRandomVipKey();
 
       const tempDest = buildDestinationUrl(game, randomKey, '');
       const tempShort = buildShortenerQuickLink(tempDest);
-      const taskRecord = createKeyTaskRecord(user, game, randomKey, tokenInfo.short, tempShort, tempDest);
+      const taskRecord = createKeyTaskRecord(user, game, randomKey, tokenInfo.short, tempShort, tempDest, currentFastIp);
 
       const finalDestUrl = buildDestinationUrl(game, randomKey, taskRecord.id);
       const finalShortUrl = buildShortenerQuickLink(finalDestUrl);
@@ -455,15 +533,15 @@
       }
 
       document.getElementById('tokenShortId').textContent = tokenInfo.short;
-      document.getElementById('tokenStepText').textContent = 'Tiến Trình Vượt Link: 0 / 1';
+      document.getElementById('tokenStepText').textContent = `Tiến Trình Vượt Link: 0 / 1 (Lượt ${ipSt.nextTurn}/2 của IP này)`;
       document.getElementById('tokenPercentText').textContent = '0%';
       document.getElementById('tokenProgressFill').style.width = '0%';
-      document.getElementById('btnVerifyStepText').textContent = '🔗 Bắt Đầu Vượt Link (Lần 1/1)';
+      document.getElementById('btnVerifyStepText').textContent = `🔗 Bắt Đầu Vượt Link (Lượt ${ipSt.nextTurn}/2 trên IP này)`;
       document.getElementById('btnVerifyStep').href = finalShortUrl;
 
       startTokenCountdown(APP_CONFIG.tokenTtl || 600);
       document.getElementById('getkeyPopupOverlay').hidden = false;
-      showToast('Đã Tạo Token! Hoàn Thành Vượt Link Để Nhận Key.');
+      showToast(`Đã Tạo Link (Lượt ${ipSt.nextTurn}/2 của IP ${currentFastIp || 'hiện tại'})!`);
     });
 
     document.getElementById('btnVerifyStep').addEventListener('click', () => {
