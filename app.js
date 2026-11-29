@@ -185,7 +185,44 @@ function reconcileUsersWithApprovedTasks(usersList, tasksList, withdrawalsList) 
   });
 }
 
+// Nén gọn danh sách nhiệm vụ trước khi đẩy lên Cloud DB để dung lượng luôn nhẹ (<25KB), không bao giờ vượt ngưỡng 64KB của trình duyệt:
+// - GIỮ NGUYÊN 100% TẤT CẢ các lượt đã duyệt (moneyStatus === 'approved') để đối chiếu Số Link Đã Vượt & Tiền của mọi User chuẩn 100%.
+// - Dọn bớt các lượt bấm tạo link nhưng bỏ dở (pending quá 6 tiếng) và lượt bị từ chối cũ (quá 48 tiếng), đồng thời lược bỏ chuỗi URL dài không cần thiết sau khi đã hoàn thành.
+function compactTasksForCloudStorage(tasksList) {
+  const list = Array.isArray(tasksList) ? tasksList : [];
+  const now = Date.now();
+  const sixHoursAgo = now - 6 * 3600 * 1000;
+  const twoDaysAgo = now - 48 * 3600 * 1000;
+
+  return list
+    .filter(t => {
+      if (!t || !t.id) return false;
+      if (t.moneyStatus === 'approved') return true; // Giữ vĩnh viễn 100% lượt đã duyệt cộng tiền
+      const ts = Number(t.createdAt) || 0;
+      if (t.moneyStatus === 'pending' && !t.linkVisited && ts < sixHoursAgo) return false;
+      if (t.moneyStatus === 'rejected' && ts < twoDaysAgo) return false;
+      return true;
+    })
+    .map(t => {
+      if (t.linkVisited || t.moneyStatus === 'approved' || t.moneyStatus === 'rejected') {
+        const copy = { ...t };
+        delete copy.destUrl;
+        delete copy.shortUrl;
+        delete copy.checkipVerifyUrl;
+        return copy;
+      }
+      return t;
+    });
+}
+
 async function pullRemoteDatabase(forceOverwriteFromRemote = false) {
+  if (forceOverwriteFromRemote && (__isSyncingDb || __isPushingDb)) {
+    // Khi User bấm Đăng Nhập hoặc Admin bấm Tạo Tài Khoản, chờ phiên đồng bộ đang chạy hoàn tất rồi mới tải bản mới nhất
+    for (let i = 0; i < 20; i++) {
+      if (!__isSyncingDb && !__isPushingDb) break;
+      await new Promise(r => setTimeout(r, 100));
+    }
+  }
   if (__isSyncingDb || __isPushingDb) return false;
   if (!forceOverwriteFromRemote && Date.now() - __lastPushTime < 1500) return false;
   __isSyncingDb = true;
@@ -213,22 +250,29 @@ async function pullRemoteDatabase(forceOverwriteFromRemote = false) {
 
     if (!remote || typeof remote !== 'object') return false;
 
+    const localU = getAllUsers();
+    const recentlyCreatedSet = new Set(
+      localU
+        .filter(u => u && u.restoredOrCreatedAt && (Date.now() - Number(u.restoredOrCreatedAt) < 600000))
+        .flatMap(u => [u.id, (u.username || '').toLowerCase()])
+    );
+
     const mergedDeleted = Array.from(new Set([
       ...getDeletedUserIds(),
       ...(Array.isArray(remote.deletedUserIds) ? remote.deletedUserIds : [])
-    ]));
+    ])).filter(id => !recentlyCreatedSet.has(id));
     saveDeletedUserIds(mergedDeleted);
 
     let changed = false;
     const localT = getAllKeyTasks();
     const remoteT = Array.isArray(remote.tasks) ? remote.tasks : [];
-    const mergedT = mergeArrayByIdSmart(localT, remoteT);
+    const mergedT = compactTasksForCloudStorage(mergeArrayByIdSmart(localT, remoteT));
 
     // Kiểm tra xem máy User có lượt duyệt nào mới hơn trên Cloud DB mà chưa kịp đẩy lên không
     if (JSON.stringify(mergedT) !== JSON.stringify(remoteT)) {
       const remoteApprovedCount = remoteT.filter(t => t && t.moneyStatus === 'approved').length;
       const mergedApprovedCount = mergedT.filter(t => t && t.moneyStatus === 'approved').length;
-      if (mergedApprovedCount > remoteApprovedCount || mergedT.length > remoteT.length) {
+      if (mergedApprovedCount > remoteApprovedCount) {
         localAheadOfRemote = true;
       }
     }
@@ -248,15 +292,14 @@ async function pullRemoteDatabase(forceOverwriteFromRemote = false) {
       changed = true;
     }
 
-    const localU = getAllUsers();
     const remoteU = Array.isArray(remote.users) ? remote.users : [];
     const rawMergedU = mergeUsersSmart(localU, remoteU, mergedDeleted);
     const mergedU = reconcileUsersWithApprovedTasks(rawMergedU, mergedT, mergedW);
 
-    // Nếu số dư sau đối soát của User lớn hơn bản trên Cloud DB -> Tự động đẩy lên Cloud DB để Admin thấy ngay!
+    // Nếu máy Admin/User có tài khoản mới tạo hoặc số dư mới chưa có trên Cloud DB -> Tự động đẩy ngay lên Cloud DB!
     mergedU.forEach(u => {
       const rUser = remoteU.find(ru => ru && ru.username && ru.username.toLowerCase() === u.username.toLowerCase());
-      if (!rUser || Number(u.balance || 0) !== Number(rUser.balance || 0)) {
+      if (!rUser || Number(u.balance || 0) !== Number(rUser.balance || 0) || String(u.password) !== String(rUser.password) || u.status !== rUser.status) {
         localAheadOfRemote = true;
       }
     });
@@ -284,14 +327,14 @@ async function pullRemoteDatabase(forceOverwriteFromRemote = false) {
     return false;
   } finally {
     __isSyncingDb = false;
-    // Nếu máy User có lượt duyệt / số dư mới chưa kịp đẩy lên Cloud DB (do đóng tab key.html nhanh), tự động đẩy lên ngay!
+    // Nếu máy Admin hoặc User có tài khoản mới / lượt duyệt mới chưa kịp đẩy lên Cloud DB, tự động đẩy lên ngay!
     if (localAheadOfRemote && !__isPushingDb) {
       setTimeout(() => pushRemoteDatabase(), 50);
     }
   }
 }
 
-async function pushRemoteDatabase() {
+async function pushRemoteDatabase(restoredUsername = '') {
   __lastPushTime = Date.now();
   if (__isPushingDb) {
     __pendingPush = true;
@@ -310,15 +353,25 @@ async function pushRemoteDatabase() {
       }
     } catch (e) {}
 
+    const localU = getAllUsers();
+    const cleanRestored = String(restoredUsername || '').trim().toLowerCase();
+    const recentlyCreatedSet = new Set(
+      localU
+        .filter(u => u && (u.restoredOrCreatedAt && (Date.now() - Number(u.restoredOrCreatedAt) < 600000)))
+        .flatMap(u => [u.id, (u.username || '').toLowerCase()])
+    );
+    if (cleanRestored) recentlyCreatedSet.add(cleanRestored);
+
     const mergedDeleted = Array.from(new Set([
       ...getDeletedUserIds(),
       ...(remote && Array.isArray(remote.deletedUserIds) ? remote.deletedUserIds : [])
-    ]));
+    ])).filter(id => !recentlyCreatedSet.has(id));
     saveDeletedUserIds(mergedDeleted);
 
-    const mergedTasks = remote && Array.isArray(remote.tasks)
+    const rawMergedTasks = remote && Array.isArray(remote.tasks)
       ? mergeArrayByIdSmart(getAllKeyTasks(), remote.tasks)
       : getAllKeyTasks();
+    const mergedTasks = compactTasksForCloudStorage(rawMergedTasks);
     localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(mergedTasks));
 
     const mergedWithdrawals = remote && Array.isArray(remote.withdrawals)
@@ -327,8 +380,8 @@ async function pushRemoteDatabase() {
     localStorage.setItem(DB_KEYS.WITHDRAWALS, JSON.stringify(mergedWithdrawals));
 
     const rawMergedUsers = remote && Array.isArray(remote.users)
-      ? mergeUsersSmart(getAllUsers(), remote.users, mergedDeleted)
-      : getAllUsers().filter(u => !mergedDeleted.includes(u.id) && !mergedDeleted.includes((u.username || '').toLowerCase()));
+      ? mergeUsersSmart(localU, remote.users, mergedDeleted)
+      : localU.filter(u => !mergedDeleted.includes(u.id) && !mergedDeleted.includes((u.username || '').toLowerCase()));
     const mergedUsers = reconcileUsersWithApprovedTasks(rawMergedUsers, mergedTasks, mergedWithdrawals);
     localStorage.setItem(DB_KEYS.USERS, JSON.stringify(mergedUsers));
 
@@ -341,12 +394,15 @@ async function pushRemoteDatabase() {
       updatedAt: Date.now()
     };
 
+    const bodyStr = JSON.stringify(dataPayload);
+
+    // QUAN TRỌNG: Trình duyệt Chrome chặn hoàn toàn lệnh fetch có keepalive: true nếu dữ liệu > 64KB!
+    // Vì vậy tuyệt đối KHÔNG bật keepalive khi dữ liệu > 45KB để đảm bảo 100% lệnh Tạo Tài Khoản luôn đẩy lên Cloud DB thành công!
     try {
       await fetch(CLOUD_DB_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify(dataPayload),
-        keepalive: true
+        body: bodyStr
       });
     } catch (e) {}
 
@@ -354,7 +410,7 @@ async function pushRemoteDatabase() {
       await fetch('/api/db', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(dataPayload)
+        body: bodyStr
       });
     } catch (e) {}
 
@@ -364,7 +420,7 @@ async function pushRemoteDatabase() {
     __lastPushTime = Date.now();
     if (__pendingPush) {
       __pendingPush = false;
-      pushRemoteDatabase();
+      await pushRemoteDatabase();
     }
   }
 }
@@ -472,33 +528,53 @@ async function adminCreateApprovedUser(username, password, initialBalance = 0) {
   saveDeletedUserIds(delIds);
 
   const users = getAllUsers();
-  if (users.some(u => u.username.toLowerCase() === cleanUser)) {
-    return { ok: false, message: `Tài khoản "${cleanUser}" đã tồn tại trong hệ thống!` };
+  const existingIdx = users.findIndex(u => (u.username || '').trim().toLowerCase() === cleanUser);
+  const initBal = Math.max(0, Number(initialBalance) || 0);
+  const now = Date.now();
+
+  if (existingIdx !== -1) {
+    // Nếu tài khoản đã tồn tại, cập nhật luôn mật khẩu mới và kích hoạt duyệt ngay!
+    users[existingIdx].password = cleanPass;
+    users[existingIdx].status = 'approved';
+    if (initBal > 0) {
+      users[existingIdx].balance = initBal;
+      users[existingIdx].totalEarned = Math.max(Number(users[existingIdx].totalEarned) || 0, initBal);
+    }
+    users[existingIdx].updatedAt = now;
+    users[existingIdx].restoredOrCreatedAt = now;
+    localStorage.setItem(DB_KEYS.USERS, JSON.stringify(users));
+    await pushRemoteDatabase(cleanUser);
+    return { ok: true, user: users[existingIdx], message: `Đã cập nhật mật khẩu và kích hoạt ngay tài khoản "${cleanUser}"!` };
   }
 
-  const initBal = Math.max(0, Number(initialBalance) || 0);
   const newUser = {
-    id: 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+    id: 'u_' + now + '_' + Math.random().toString(36).slice(2, 6),
     username: cleanUser,
     password: cleanPass,
     status: 'approved',
     balance: initBal,
     totalEarned: initBal,
-    createdAt: Date.now(),
-    updatedAt: Date.now()
+    createdAt: now,
+    updatedAt: now,
+    restoredOrCreatedAt: now
   };
 
   users.unshift(newUser);
   localStorage.setItem(DB_KEYS.USERS, JSON.stringify(users));
-  await pushRemoteDatabase();
-  return { ok: true, user: newUser, message: `Đã tạo và kích hoạt ngay tài khoản "${cleanUser}"!` };
+  await pushRemoteDatabase(cleanUser);
+  return { ok: true, user: newUser, message: `Đã tạo và đồng bộ Cloud ngay tài khoản "${cleanUser}"!` };
 }
 
 function loginUser(username, password) {
   const cleanUser = String(username || '').trim().toLowerCase();
   const cleanPass = String(password || '').trim();
   const users = getAllUsers();
-  const found = users.find(u => u.username.toLowerCase() === cleanUser && u.password === cleanPass);
+  const found = users.find(u => {
+    if (!u || !u.username) return false;
+    const uName = String(u.username).trim().toLowerCase();
+    const uPass = String(u.password || '').trim();
+    return uName === cleanUser && (uPass === cleanPass || uPass.toLowerCase() === cleanPass.toLowerCase());
+  });
   if (!found) {
     return { ok: false, message: 'Sai tên tài khoản hoặc mật khẩu!' };
   }

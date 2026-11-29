@@ -59,7 +59,7 @@
                   <label class="get-label" for="authUsername">Tên Tài Khoản:</label>
                   <div class="get-field">
                     <span class="field-icon">👤</span>
-                    <input type="text" id="authUsername" placeholder="Nhập tài khoản được Admin cấp..." required autocomplete="username">
+                    <input type="text" id="authUsername" placeholder="Nhập tài khoản được Admin cấp..." required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
                   </div>
                 </div>
 
@@ -67,7 +67,7 @@
                   <label class="get-label" for="authPassword">Mật Khẩu:</label>
                   <div class="get-field">
                     <span class="field-icon">🔒</span>
-                    <input type="password" id="authPassword" placeholder="Nhập mật khẩu..." required autocomplete="current-password">
+                    <input type="password" id="authPassword" placeholder="Nhập mật khẩu..." required autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
                   </div>
                 </div>
 
@@ -332,11 +332,17 @@
       const u = document.getElementById('authUsername').value;
       const p = document.getElementById('authPassword').value;
       const btnText = document.getElementById('btnSubmitAuthText');
-      btnText.textContent = 'Đang kiểm tra tài khoản...';
+      btnText.textContent = 'Đang đồng bộ tài khoản từ Cloud...';
       // Đồng bộ dữ liệu mới nhất từ Cloud Database trước khi đăng nhập
       await pullRemoteDatabase(true);
+      let res = loginUser(u, p);
+      if (!res.ok) {
+        // Thử kéo lại trực tiếp từ Cloud DB thêm 1 lần nữa phòng trường hợp Admin vừa bấm tạo cách đây 1 giây
+        await new Promise(r => setTimeout(r, 400));
+        await pullRemoteDatabase(true);
+        res = loginUser(u, p);
+      }
       btnText.textContent = 'Đăng Nhập Ngay';
-      const res = loginUser(u, p);
       if (!res.ok) {
         showToast(res.message, 'error');
         return;
