@@ -214,6 +214,24 @@
 
         <!-- NỘI DUNG DASHBOARD CHÍNH -->
         <div id="adminMainView" hidden>
+          <!-- Hộp BẬT / TẮT CHẶN USER TẠM DỪNG LÀM ĐỂ UPDATE WEB (1 CHẠM) -->
+          <div class="hidden-links-banner" id="maintenanceBannerBox" style="border-color:rgba(255,196,38,0.55);background:rgba(30,22,8,0.85);">
+            <div style="flex:1;min-width:260px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <strong style="color:#ffe699;font-size:0.9rem;">🚧 Chế Độ Chặn User Để Update Web:</strong>
+                <span id="maintenanceStatusPill" class="st-pill approved">🟢 Web Đang Mở Cho User Làm</span>
+              </div>
+              <div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input type="text" id="quickMaintenanceMsgInput" class="form-input" style="flex:1;min-width:220px;padding:6px 10px;font-size:0.8rem;" placeholder="Nội dung thông báo hiện cho User khi chặn...">
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button type="button" class="btn-sm no" id="btnToggleMaintenanceMode" style="padding:9px 16px;font-size:0.84rem;">
+                ⛔ Bật Chặn User (Update Web)
+              </button>
+            </div>
+          </div>
+
           <!-- Hộp lưu đường dẫn 2 Link Ẩn cho Admin copy gửi riêng cho User -->
           <div class="hidden-links-banner">
             <div>
@@ -687,7 +705,33 @@
         });
       }
 
-      // 4. Settings
+      // 4. Settings & Trạng thái Chặn User Update Web
+      const maintPill = document.getElementById('maintenanceStatusPill');
+      const maintBtn = document.getElementById('btnToggleMaintenanceMode');
+      const maintBox = document.getElementById('maintenanceBannerBox');
+      const maintInput = document.getElementById('quickMaintenanceMsgInput');
+
+      if (maintPill && maintBtn && maintBox) {
+        if (settings.maintenanceMode) {
+          maintPill.className = 'st-pill rejected';
+          maintPill.textContent = '⛔ ĐANG CHẶN USER (ĐANG UPDATE WEB)';
+          maintBtn.className = 'btn-sm ok';
+          maintBtn.textContent = '✅ Mở Lại Cho User Làm Tiếp';
+          maintBox.style.borderColor = 'rgba(244,63,94,0.65)';
+          maintBox.style.background = 'rgba(45,12,22,0.88)';
+        } else {
+          maintPill.className = 'st-pill approved';
+          maintPill.textContent = '🟢 Web Đang Mở Cho User Làm';
+          maintBtn.className = 'btn-sm no';
+          maintBtn.textContent = '⛔ Bật Chặn User (Update Web)';
+          maintBox.style.borderColor = 'rgba(142,231,199,0.45)';
+          maintBox.style.background = 'rgba(13,28,24,0.85)';
+        }
+        if (document.activeElement !== maintInput) {
+          maintInput.value = settings.maintenanceMessage || 'Hệ thống đang tạm dừng để Update Web. Vui lòng đợi Admin thông báo làm tiếp!';
+        }
+      }
+
       const activeEl = document.activeElement;
       const isEditingSettings = activeEl && document.getElementById('admTabSettings').contains(activeEl);
       if (!isEditingSettings) {
@@ -696,6 +740,31 @@
         document.getElementById('setAutoApproveMoney').checked = !!settings.autoApproveTaskMoney;
       }
     }
+
+    // Bấm nút Bật / Tắt Chặn User để Update Web ngay trên đầu trang Admin Dashboard
+    document.getElementById('btnToggleMaintenanceMode').addEventListener('click', () => {
+      const s = getSystemSettings();
+      const nextState = !s.maintenanceMode;
+      const msgVal = document.getElementById('quickMaintenanceMsgInput').value.trim() ||
+        'Hệ thống đang tạm dừng để Update Web. Vui lòng đợi Admin thông báo làm tiếp!';
+      s.maintenanceMode = nextState;
+      s.maintenanceMessage = msgVal;
+      saveSystemSettings(s);
+      renderAdminAll(true);
+      if (nextState) {
+        showToast('⛔ Đã BẬT chặn toàn bộ User để Update Web! Không ai có thể Get Key tiếp.', 'error');
+      } else {
+        showToast('✅ Đã MỞ LẠI web! Toàn bộ User có thể Get Key làm tiếp ngay.');
+      }
+    });
+
+    document.getElementById('quickMaintenanceMsgInput').addEventListener('change', () => {
+      const s = getSystemSettings();
+      s.maintenanceMessage = document.getElementById('quickMaintenanceMsgInput').value.trim() ||
+        'Hệ thống đang tạm dừng để Update Web. Vui lòng đợi Admin thông báo làm tiếp!';
+      saveSystemSettings(s);
+      showToast('Đã cập nhật nội dung thông báo Update Web!');
+    });
 
     document.getElementById('btnApproveAllPendingTasks').addEventListener('click', () => {
       const tasks = getAllKeyTasks();
