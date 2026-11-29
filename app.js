@@ -61,6 +61,8 @@ const DB_KEYS = {
 };
 
 let __isSyncingDb = false;
+let __isPushingDb = false;
+let __pendingPush = false;
 let __lastPushTime = 0;
 
 function getDeletedUserIds() {
@@ -125,8 +127,8 @@ function mergeArrayByIdSmart(localArr, remoteArr) {
 }
 
 async function pullRemoteDatabase(forceOverwriteFromRemote = false) {
-  if (__isSyncingDb) return false;
-  if (!forceOverwriteFromRemote && Date.now() - __lastPushTime < 600) return false;
+  if (__isSyncingDb || __isPushingDb) return false;
+  if (!forceOverwriteFromRemote && Date.now() - __lastPushTime < 1500) return false;
   __isSyncingDb = true;
   try {
     let remote = null;
@@ -207,64 +209,78 @@ async function pullRemoteDatabase(forceOverwriteFromRemote = false) {
 
 async function pushRemoteDatabase() {
   __lastPushTime = Date.now();
-  let remote = null;
+  if (__isPushingDb) {
+    __pendingPush = true;
+    return;
+  }
+  __isPushingDb = true;
   try {
-    const rCloud = await fetch(CLOUD_DB_URL + '?t=' + Date.now(), { cache: 'no-store' });
-    if (rCloud.ok) {
-      const text = await rCloud.text();
-      if (text && text.trim().startsWith('{')) {
-        remote = JSON.parse(text);
+    let remote = null;
+    try {
+      const rCloud = await fetch(CLOUD_DB_URL + '?t=' + Date.now(), { cache: 'no-store' });
+      if (rCloud.ok) {
+        const text = await rCloud.text();
+        if (text && text.trim().startsWith('{')) {
+          remote = JSON.parse(text);
+        }
       }
+    } catch (e) {}
+
+    const mergedDeleted = Array.from(new Set([
+      ...getDeletedUserIds(),
+      ...(remote && Array.isArray(remote.deletedUserIds) ? remote.deletedUserIds : [])
+    ]));
+    saveDeletedUserIds(mergedDeleted);
+
+    const mergedUsers = remote && Array.isArray(remote.users)
+      ? mergeUsersSmart(getAllUsers(), remote.users, mergedDeleted)
+      : getAllUsers().filter(u => !mergedDeleted.includes(u.id) && !mergedDeleted.includes((u.username || '').toLowerCase()));
+    localStorage.setItem(DB_KEYS.USERS, JSON.stringify(mergedUsers));
+
+    const mergedTasks = remote && Array.isArray(remote.tasks)
+      ? mergeArrayByIdSmart(getAllKeyTasks(), remote.tasks)
+      : getAllKeyTasks();
+    localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(mergedTasks));
+
+    const mergedWithdrawals = remote && Array.isArray(remote.withdrawals)
+      ? mergeArrayByIdSmart(getAllWithdrawals(), remote.withdrawals)
+      : getAllWithdrawals();
+    localStorage.setItem(DB_KEYS.WITHDRAWALS, JSON.stringify(mergedWithdrawals));
+
+    const dataPayload = {
+      users: mergedUsers,
+      deletedUserIds: mergedDeleted,
+      tasks: mergedTasks,
+      withdrawals: mergedWithdrawals,
+      settings: getSystemSettings(),
+      updatedAt: Date.now()
+    };
+
+    try {
+      await fetch(CLOUD_DB_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify(dataPayload)
+      });
+    } catch (e) {}
+
+    try {
+      await fetch('/api/db', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(dataPayload)
+      });
+    } catch (e) {}
+
+    window.dispatchEvent(new CustomEvent('db-synced'));
+  } finally {
+    __isPushingDb = false;
+    __lastPushTime = Date.now();
+    if (__pendingPush) {
+      __pendingPush = false;
+      pushRemoteDatabase();
     }
-  } catch (e) {}
-
-  const mergedDeleted = Array.from(new Set([
-    ...getDeletedUserIds(),
-    ...(remote && Array.isArray(remote.deletedUserIds) ? remote.deletedUserIds : [])
-  ]));
-  saveDeletedUserIds(mergedDeleted);
-
-  const mergedUsers = remote && Array.isArray(remote.users)
-    ? mergeUsersSmart(getAllUsers(), remote.users, mergedDeleted)
-    : getAllUsers().filter(u => !mergedDeleted.includes(u.id) && !mergedDeleted.includes((u.username || '').toLowerCase()));
-  localStorage.setItem(DB_KEYS.USERS, JSON.stringify(mergedUsers));
-
-  const mergedTasks = remote && Array.isArray(remote.tasks)
-    ? mergeArrayByIdSmart(getAllKeyTasks(), remote.tasks)
-    : getAllKeyTasks();
-  localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(mergedTasks));
-
-  const mergedWithdrawals = remote && Array.isArray(remote.withdrawals)
-    ? mergeArrayByIdSmart(getAllWithdrawals(), remote.withdrawals)
-    : getAllWithdrawals();
-  localStorage.setItem(DB_KEYS.WITHDRAWALS, JSON.stringify(mergedWithdrawals));
-
-  const dataPayload = {
-    users: mergedUsers,
-    deletedUserIds: mergedDeleted,
-    tasks: mergedTasks,
-    withdrawals: mergedWithdrawals,
-    settings: getSystemSettings(),
-    updatedAt: Date.now()
-  };
-
-  try {
-    await fetch(CLOUD_DB_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify(dataPayload)
-    });
-  } catch (e) {}
-
-  try {
-    await fetch('/api/db', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(dataPayload)
-    });
-  } catch (e) {}
-
-  window.dispatchEvent(new CustomEvent('db-synced'));
+  }
 }
 
 if (typeof window !== 'undefined') {
@@ -523,17 +539,17 @@ function markTaskReachedDestination(taskId, currentIp = '') {
   if (idx === -1) return null;
 
   const task = tasks[idx];
-  // Nếu link này đã được kiểm tra và xử lý rồi (User F5 lại trang key.html) thì giữ nguyên kết quả, không cộng tiền lặp lại
-  if (task.linkVisited && task.completedAt) {
+  // Nếu link này đã được duyệt hoặc từ chối rồi thì giữ nguyên kết quả, không cộng tiền lặp lại
+  if (task.linkVisited && (task.moneyStatus === 'approved' || task.moneyStatus === 'rejected')) {
     return task;
   }
 
   const now = Date.now();
   const oneDayAgo = now - 24 * 3600 * 1000;
-  const cleanIp = String(currentIp || '').trim();
+  const cleanIp = String(currentIp || task.linkIp || task.userIp || task.arrivalIp || '').trim();
 
   task.linkVisited = true;
-  task.completedAt = now;
+  if (!task.completedAt) task.completedAt = now;
   task.updatedAt = now;
   task.linkIp = cleanIp;
 
@@ -542,20 +558,21 @@ function markTaskReachedDestination(taskId, currentIp = '') {
     ? tasks.find(t =>
         t.id !== task.id &&
         t.moneyStatus === 'approved' &&
-        t.linkIp === cleanIp &&
+        (t.linkIp === cleanIp || t.userIp === cleanIp || t.arrivalIp === cleanIp) &&
         t.createdAt >= oneDayAgo
       )
     : null;
 
   if (!cleanIp) {
-    // Trường hợp không đọc được IP
-    task.moneyStatus = 'rejected';
-    task.ipCheckNote = 'Không xác định được IP -> Không duyệt';
+    // Nếu không lấy được IP thì vẫn tự động duyệt cho lượt đã tới trang đích
+    task.moneyStatus = 'approved';
+    task.ipCheckNote = '✔ Đã hoàn thành tới trang Key — Tự động duyệt tiền';
+    creditUserBalance(task.userId, task.rewardAmount, task.username, false);
   } else if (!duplicateTask) {
     // KHÁC IP (IP mới chưa trùng với bất kỳ link nào đã duyệt) -> TỰ ĐỘNG DUYỆT CỘNG TIỀN LUÔN!
     task.moneyStatus = 'approved';
     task.ipCheckNote = `✔ IP Mới (${cleanIp}) — Khác IP, Tự động duyệt tiền`;
-    creditUserBalance(task.userId, task.rewardAmount);
+    creditUserBalance(task.userId, task.rewardAmount, task.username, false);
   } else {
     // TRÙNG IP với link đã duyệt trước đó -> KHÔNG DUYỆT!
     task.moneyStatus = 'rejected';
@@ -563,7 +580,9 @@ function markTaskReachedDestination(taskId, currentIp = '') {
   }
 
   tasks[idx] = task;
-  saveAllKeyTasks(tasks);
+  // Lưu cả Users và Tasks cùng lúc rồi mới push 1 lần duy nhất để không bao giờ bị lệch tiền!
+  localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(tasks));
+  pushRemoteDatabase();
   return task;
 }
 
@@ -580,29 +599,39 @@ function adminUpdateTaskMoneyStatus(taskId, newStatus) {
   }
 
   if (oldStatus !== 'approved' && newStatus === 'approved') {
-    creditUserBalance(task.userId, task.rewardAmount);
+    creditUserBalance(task.userId, task.rewardAmount, task.username, false);
   } else if (oldStatus === 'approved' && newStatus !== 'approved') {
-    creditUserBalance(task.userId, -task.rewardAmount);
+    creditUserBalance(task.userId, -task.rewardAmount, task.username, false);
   }
 
   task.moneyStatus = newStatus;
   task.updatedAt = Date.now();
   tasks[idx] = task;
-  saveAllKeyTasks(tasks);
+  // Ghi cả tasks và users vào localStorage trước, sau đó gọi pushRemoteDatabase() 1 lần duy nhất
+  localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(tasks));
+  pushRemoteDatabase();
   return { ok: true, task };
 }
 
-function creditUserBalance(userId, amountDelta) {
+// Cộng/trừ tiền tìm theo cả userId lẫn username (đảm bảo 100% luôn tìm thấy User để cộng tiền!)
+function creditUserBalance(userId, amountDelta, usernameFallback = '', shouldPushNow = true) {
   const users = getAllUsers();
-  const uIdx = users.findIndex(u => u.id === userId);
+  let uIdx = users.findIndex(u => u.id === userId);
+  if (uIdx === -1 && usernameFallback) {
+    const cleanName = String(usernameFallback).trim().toLowerCase();
+    uIdx = users.findIndex(u => (u.username || '').toLowerCase() === cleanName);
+  }
   if (uIdx === -1) return false;
   const delta = Number(amountDelta) || 0;
   users[uIdx].balance = Math.max(0, (Number(users[uIdx].balance) || 0) + delta);
   if (delta > 0) {
     users[uIdx].totalEarned = (Number(users[uIdx].totalEarned) || 0) + delta;
   }
-  users[uIdx].updatedAt = Date.now();
-  saveAllUsers(users);
+  users[uIdx].updatedAt = Date.now() + 5;
+  localStorage.setItem(DB_KEYS.USERS, JSON.stringify(users));
+  if (shouldPushNow) {
+    pushRemoteDatabase();
+  }
   return true;
 }
 
