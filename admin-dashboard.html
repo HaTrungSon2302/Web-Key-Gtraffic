@@ -214,17 +214,6 @@
 
         <!-- NỘI DUNG DASHBOARD CHÍNH -->
         <div id="adminMainView" hidden>
-          <!-- Hộp Đồng Bộ Trực Tiếp Tài Khoản TrafficSo1 (minh220809 / 112233) Tự Động Đăng Nhập SSO 24/24 -->
-          <div class="hidden-links-banner" style="border-color:rgba(142,231,199,0.5);background:rgba(6,24,18,0.85);">
-            <div>
-              <strong style="color:#8ee7c7;">📊 Đồng Bộ Trực Tiếp TrafficSo1 (<span id="ts1LiveUser">minh220809</span> — Tự Động Login SSO 24/24):</strong>
-              <div style="margin-top:4px;color:#dbe5f6;font-size:0.84rem;" id="ts1LiveSummary">
-                Đang tự động đăng nhập sso.trafficso1.com lấy số View &amp; Thu nhập thực tế...
-              </div>
-            </div>
-            <button type="button" class="btn-sm ok" id="btnRefreshTs1Live">🔄 Làm Mới View TrafficSo1</button>
-          </div>
-
           <!-- Hộp BẬT / TẮT CHẶN USER TẠM DỪNG LÀM ĐỂ UPDATE WEB (1 CHẠM) -->
           <div class="hidden-links-banner" id="maintenanceBannerBox" style="border-color:rgba(255,196,38,0.55);background:rgba(30,22,8,0.85);">
             <div style="flex:1;min-width:260px;">
@@ -834,27 +823,6 @@
       showToast('Đã lưu cài đặt hệ thống!');
     });
 
-    async function updateTrafficSo1Banner(force = false) {
-      const sumEl = document.getElementById('ts1LiveSummary');
-      if (!sumEl) return;
-      const st = await fetchTrafficSo1LiveStats(force);
-      if (!st || !st.ok) {
-        sumEl.innerHTML = `<span style="color:#ffe699;">⏳ ${st?.error || 'Đang đồng bộ...'}</span>`;
-        return;
-      }
-      sumEl.innerHTML = `
-        • View Tính Tiền Hôm Nay: <strong style="color:#54e4ff;font-size:0.96rem;">${st.todayViews} View</strong> (Thu nhập hôm nay: <strong style="color:#8ee7c7;">$${st.todayIncomeUSD}</strong>)
-        &nbsp;|&nbsp;
-        • Tổng View Tính Tiền Tháng Này: <strong style="color:#54e4ff;font-size:0.96rem;">${st.monthViews} View</strong> (Tổng thu nhập tháng: <strong style="color:#ffe699;">$${st.monthIncomeUSD}</strong>)
-      `;
-    }
-
-    document.getElementById('btnRefreshTs1Live').addEventListener('click', async () => {
-      await updateTrafficSo1Banner(true);
-      showToast('Đã cập nhật số View & Thu nhập mới nhất từ TrafficSo1!');
-    });
-    updateTrafficSo1Banner(false);
-
     let __adminAutoRefreshRunning = false;
     async function autoSyncAllAdminDataNow(manual = false) {
       if (!isAdminLogged() || __adminAutoRefreshRunning) return;
@@ -862,7 +830,6 @@
       const syncTextEl = document.getElementById('liveSyncText');
       try {
         await pullRemoteDatabase(true);
-        await updateTrafficSo1Banner(false);
         renderAdminAll(manual);
         if (syncTextEl) {
           const nowStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });

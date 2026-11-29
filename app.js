@@ -469,96 +469,8 @@ function saveAllKeyTasks(tasks) {
 }
 
 // ============================================================================
-// TỰ ĐỘNG ĐĂNG NHẬP TRỰC TIẾP VÀO TRAFFICSO1 (minh220809 / 112233) & LẤY SỐ VIEW / THU NHẬP THẬT
-// ============================================================================
-let __ts1CachedBearer = '';
-let __ts1TokenFetchedAt = 0;
-let __ts1DashboardCache = null;
-let __ts1DashboardLastAt = 0;
-
-async function getTrafficSo1ValidBearer(forceNewLogin = false) {
-  // Token SSO của TrafficSo1 sống 4 tiếng (14400s), cache trong 2 tiếng để không phải login nhiều lần
-  if (!forceNewLogin && __ts1CachedBearer && (Date.now() - __ts1TokenFetchedAt < 7200000)) {
-    return __ts1CachedBearer;
-  }
-  try {
-    const res = await fetch('https://sso.trafficso1.com/api/identity/Login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        user_name: APP_CONFIG.ts1Username,
-        password: APP_CONFIG.ts1Password,
-        client_id: 'trafficso1',
-        realms: 'trafficso1'
-      })
-    });
-    if (!res.ok) return __ts1CachedBearer || '';
-    const j = await res.json();
-    if (j && j.Error === false && j.ResultData && j.ResultData.access_token) {
-      __ts1CachedBearer = 'Bearer ' + j.ResultData.access_token;
-      __ts1TokenFetchedAt = Date.now();
-      return __ts1CachedBearer;
-    }
-  } catch (e) {}
-  return __ts1CachedBearer || '';
-}
-
-// Lấy thống kê View & Tiền thật từ https://manager.trafficso1.com (Cache 45 giây để tuyệt đối không bao giờ dính Cloudflare Error 1015)
-async function fetchTrafficSo1LiveStats(forceRefresh = false) {
-  if (!forceRefresh && __ts1DashboardCache && (Date.now() - __ts1DashboardLastAt < 45000)) {
-    return __ts1DashboardCache;
-  }
-  const bearer = await getTrafficSo1ValidBearer(false);
-  if (!bearer) {
-    return __ts1DashboardCache || { ok: false, error: 'Đang kết nối SSO TrafficSo1...' };
-  }
-
-  const now = new Date();
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const firstDay = `${yyyy}${mm}01`;
-  const lastDate = new Date(yyyy, now.getMonth() + 1, 0).getDate();
-  const lastDay = `${yyyy}${mm}${String(lastDate).padStart(2, '0')}`;
-  const todayPrefix = `${yyyy}-${mm}-${String(now.getDate()).padStart(2, '0')}`;
-
-  try {
-    const r = await fetch(`https://manager.trafficso1.com/api/nguoi-dung/lay-tong-tien-theo-thoi-gian?fromdate=${firstDay}&todate=${lastDay}`, {
-      headers: { Authorization: bearer },
-      cache: 'no-store'
-    });
-    if (!r.ok) {
-      return __ts1DashboardCache || { ok: false, error: 'Tạm nghỉ chống Rate Limit 1015' };
-    }
-    const j = await r.json();
-    const list = (j && Array.isArray(j.data)) ? j.data : [];
-    const todayRow = list.find(item => item && item.day && item.day.startsWith(todayPrefix)) || null;
-
-    let totalViewsMonth = 0;
-    let totalEarnMonth = 0;
-    list.forEach(item => {
-      totalViewsMonth += Number(item.vi || item.value || 0);
-      totalEarnMonth += Number(item.income || 0);
-    });
-    totalEarnMonth = Math.round(totalEarnMonth * 1000) / 1000;
-
-    const stats = {
-      ok: true,
-      username: APP_CONFIG.ts1Username,
-      todayViews: todayRow ? Number(todayRow.vi || todayRow.value || 0) : 0,
-      todayIncomeUSD: todayRow ? Number(todayRow.income || 0) : 0,
-      monthViews: totalViewsMonth,
-      monthIncomeUSD: totalEarnMonth
-    };
-    __ts1DashboardCache = stats;
-    __ts1DashboardLastAt = Date.now();
-    return stats;
-  } catch (e) {
-    return __ts1DashboardCache || { ok: false, error: 'Đang đồng bộ TrafficSo1...' };
-  }
-}
-
-// ============================================================================
 // CHECK IPv4 TỐC ĐỘ CAO & LUỒNG CHECK VIEW CHUẨN 100% CỦA TRAFFICSO1
+// (Đã loại bỏ 100% mọi request chạy ngầm vào sso.trafficso1.com / manager.trafficso1.com để tuyệt đối không bao giờ bị Cloudflare Error 1015!)
 // ============================================================================
 const IP_CACHE_KEY = 'gk_fast_ipv4_quota2_v1';
 
@@ -794,13 +706,16 @@ function computeSigHash(rawSig, taskId) {
   return 'sh_' + (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
 }
 
-// Gọi API chính thức TrafficSo1 tạo Mã Link Rút Gọn riêng (VD: Bb8eDQ3) khi User bấm Get Key
-// TUYỆT ĐỐI KHÔNG FALLBACK VỀ LINK st?url=... để chống lộ chữ ký sig_... trên thanh địa chỉ!
+// Tạo link rút gọn TrafficSo1 khi User bấm Get Key (Chỉ gọi 1 lần duy nhất khi bấm nút, và tự động dùng link chuẩn st?apikey=... nếu IP đang tạm nghỉ chống Rate Limit 1015)
 async function createTrafficSo1ProtectedShortLink(destinationUrl) {
   const token = APP_CONFIG.apiToken.trim();
-  const apiUrl = `https://manager.trafficso1.com/api/cong-khai/tao-lien-ket?apikey=${encodeURIComponent(token)}&url=${encodeURIComponent(destinationUrl)}`;
+  const fallbackSt = buildShortenerQuickLink(destinationUrl);
   try {
-    const res = await fetch(apiUrl);
+    const controller = new AbortController();
+    const tId = setTimeout(() => controller.abort(), 2500);
+    const apiUrl = `https://manager.trafficso1.com/api/cong-khai/tao-lien-ket?apikey=${encodeURIComponent(token)}&url=${encodeURIComponent(destinationUrl)}`;
+    const res = await fetch(apiUrl, { signal: controller.signal });
+    clearTimeout(tId);
     if (res.ok) {
       const data = await res.json();
       if (data && data.id) {
@@ -808,7 +723,7 @@ async function createTrafficSo1ProtectedShortLink(destinationUrl) {
       }
     }
   } catch (e) {}
-  return { ok: false, shortId: '', shortUrl: '' };
+  return { ok: true, shortId: 'TS1_DIRECT', shortUrl: fallbackSt };
 }
 
 // Khi User bấm Get Key -> Tạo bản ghi nhiệm vụ lấy key:

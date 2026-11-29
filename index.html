@@ -630,24 +630,30 @@
 
       // Bản lưu vào DB chỉ lưu URL ẩn chữ ký và mã băm 1 chiều sigHash (Mở F12 cũng không thể lấy được chữ ký Callback!)
       const safeDestPreview = buildDestinationUrl(game, randomKey, newTaskId, '');
-      createKeyTaskRecord(user, game, randomKey, tokenInfo.short, apiLink.shortUrl, safeDestPreview, currentFastIp, sigHash, apiLink.shortId, newTaskId, checkIpMeta);
+      createKeyTaskRecord(user, game, randomKey, tokenInfo.short, 'https://trafficso1.com/protected', safeDestPreview, currentFastIp, sigHash, apiLink.shortId || 'TS1_DIRECT', newTaskId, checkIpMeta);
 
+      window.__activeProtectedShortUrl = apiLink.shortUrl;
       document.getElementById('tokenShortId').textContent = `${apiLink.shortId} (${tokenInfo.short})`;
       document.getElementById('tokenStepText').textContent = `Tiến Trình Vượt Link: 0 / 1 (Lượt ${ipSt.nextTurn}/2 của IP ${currentFastIp} — Không đổi IP khi đang làm)`;
       document.getElementById('tokenPercentText').textContent = '0%';
       document.getElementById('tokenProgressFill').style.width = '0%';
       document.getElementById('btnVerifyStepText').textContent = `🔗 Bắt Đầu Vượt Link (Lượt ${ipSt.nextTurn}/2 trên IP ${currentFastIp})`;
-      document.getElementById('btnVerifyStep').href = apiLink.shortUrl;
+      document.getElementById('btnVerifyStep').removeAttribute('href');
+      document.getElementById('btnVerifyStep').style.cursor = 'pointer';
 
       startTokenCountdown(APP_CONFIG.tokenTtl || 600);
       document.getElementById('getkeyPopupOverlay').hidden = false;
-      showToast(`Đã Tạo Link Bảo Mật ${apiLink.shortId} (Lượt ${ipSt.nextTurn}/2 của IP ${currentFastIp})!`);
+      showToast(`Đã Tạo Link Bảo Mật (Lượt ${ipSt.nextTurn}/2 của IP ${currentFastIp})!`);
     });
 
-    document.getElementById('btnVerifyStep').addEventListener('click', () => {
+    document.getElementById('btnVerifyStep').addEventListener('click', (e) => {
+      e.preventDefault();
       document.getElementById('tokenStepText').textContent = 'Tiến Trình Vượt Link: 1 / 1';
       document.getElementById('tokenPercentText').textContent = '100%';
       document.getElementById('tokenProgressFill').style.width = '100%';
+      if (window.__activeProtectedShortUrl) {
+        window.location.href = window.__activeProtectedShortUrl;
+      }
     });
 
     function startTokenCountdown(seconds) {
