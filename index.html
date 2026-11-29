@@ -556,23 +556,32 @@
 
       const tokenInfo = generateSessionTokenHex();
       const randomKey = generateRandomVipKey();
+      const secretSig = generateTaskSecretSig();
 
-      const tempDest = buildDestinationUrl(game, randomKey, '');
+      getStartBtn.disabled = true;
+      document.getElementById('getButtonText').textContent = '🔗 Đang Tạo Link Rút Gọn...';
+
+      const tempDest = buildDestinationUrl(game, randomKey, '', secretSig);
       const tempShort = buildShortenerQuickLink(tempDest);
-      const taskRecord = createKeyTaskRecord(user, game, randomKey, tokenInfo.short, tempShort, tempDest, currentFastIp);
+      const taskRecord = createKeyTaskRecord(user, game, randomKey, tokenInfo.short, tempShort, tempDest, currentFastIp, secretSig, '');
 
-      const finalDestUrl = buildDestinationUrl(game, randomKey, taskRecord.id);
-      const finalShortUrl = buildShortenerQuickLink(finalDestUrl);
+      const finalDestUrl = buildDestinationUrl(game, randomKey, taskRecord.id, secretSig);
+      const apiLink = await createTrafficSo1ProtectedShortLink(finalDestUrl);
+      const finalShortUrl = apiLink.shortUrl;
 
       const allTasks = getAllKeyTasks();
       const tIdx = allTasks.findIndex(t => t.id === taskRecord.id);
       if (tIdx !== -1) {
         allTasks[tIdx].destUrl = finalDestUrl;
         allTasks[tIdx].shortUrl = finalShortUrl;
+        allTasks[tIdx].trafficShortId = apiLink.shortId || '';
         saveAllKeyTasks(allTasks);
       }
 
-      document.getElementById('tokenShortId').textContent = tokenInfo.short;
+      getStartBtn.disabled = false;
+      document.getElementById('getButtonText').textContent = 'Get Key';
+
+      document.getElementById('tokenShortId').textContent = apiLink.shortId ? `${apiLink.shortId} (${tokenInfo.short})` : tokenInfo.short;
       document.getElementById('tokenStepText').textContent = `Tiến Trình Vượt Link: 0 / 1 (Lượt ${ipSt.nextTurn}/2 của IP này)`;
       document.getElementById('tokenPercentText').textContent = '0%';
       document.getElementById('tokenProgressFill').style.width = '0%';

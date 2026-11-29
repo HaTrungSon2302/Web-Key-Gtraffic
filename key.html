@@ -35,11 +35,11 @@
               </div>
             </div>
 
-            <!-- Hộp hiển thị Key -->
-            <div class="claimed-key-vault">
+            <!-- HỘP 1: HIỆN KEY (Khi vượt qua đúng link rút gọn TrafficSo1 & đúng quy tắc 2 lượt/IP) -->
+            <div class="claimed-key-vault" id="validKeyVaultBox">
               <div style="font-size:0.82rem;color:#dbe5f6;text-align:center;font-weight:650;">MÃ KEY VIP CỦA BẠN:</div>
               <div class="vault-code-box" id="finalKeyText">
-                Keygamevipfree-FASDFW-SADSC
+                Đang xác thực lượt vượt link...
               </div>
 
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;">
@@ -57,6 +57,20 @@
                 </a>
               </div>
             </div>
+
+            <!-- HỘP 2: CHẶN KHÔNG HIỆN KEY (Khi không đi qua TrafficSo1 hoặc đã quá 2 lượt/IP) -->
+            <div id="invalidKeyBlockedBox" hidden style="padding:20px;border-radius:16px;background:rgba(244,63,94,0.14);border:1.5px solid rgba(255,182,196,0.45);text-align:center;">
+              <div style="font-size:2.2rem;margin-bottom:6px;">❌</div>
+              <strong style="font-size:1.05rem;color:#ffb6c4;display:block;margin-bottom:6px;">
+                Lượt Vượt Link Không Được Tính Tiền — Không Thể Nhận Key!
+              </strong>
+              <p id="blockedReasonText" style="font-size:0.84rem;color:#ffe3af;line-height:1.5;margin-bottom:16px;">
+                Bạn chưa hoàn thành vượt link trên TrafficSo1 hoặc IP này đã vượt quá 2 lần/ngày.
+              </p>
+              <a href="index.html" class="primary" style="margin-top:0;text-decoration:none;">
+                🔄 Quay Lại Vượt Link Lại Từ Đầu
+              </a>
+            </div>
           </div>
         </section>
       </div>
@@ -71,6 +85,7 @@
     const gameIdParam = params.get('gameId');
     const gameNameParam = params.get('game');
     const taskIdParam = params.get('taskId');
+    const sigParam = params.get('sig') || '';
     let keyParam = params.get('key');
 
     const matchedGame = GAMES_LIST.find(g => g.id === gameIdParam) ||
@@ -81,25 +96,56 @@
     const hours = params.get('hours') || (matchedGame ? matchedGame.hours : 24);
     const devices = params.get('devices') || (matchedGame ? matchedGame.devices : 1);
 
-    if (!keyParam || !keyParam.trim()) {
-      keyParam = generateRandomVipKey();
-    }
-
     document.getElementById('destGameIcon').src = (matchedGame ? matchedGame.icon : 'icons/free-fire.png') + '?v=hd';
     document.getElementById('destGameName').textContent = displayGameName;
     document.getElementById('destDuration').textContent = formatDurationText(hours);
     document.getElementById('destDevices').textContent = `${devices} Máy`;
-    document.getElementById('finalKeyText').textContent = keyParam;
 
-    if (taskIdParam) {
-      (async function checkLinkIpAndApprove() {
-        const [, currentIp] = await Promise.all([
-          pullRemoteDatabase(true),
-          fetchCurrentLinkIp()
-        ]);
-        markTaskReachedDestination(taskIdParam, currentIp);
-      })();
-    }
+    const validKeyVaultBox = document.getElementById('validKeyVaultBox');
+    const invalidKeyBlockedBox = document.getElementById('invalidKeyBlockedBox');
+    const blockedReasonText = document.getElementById('blockedReasonText');
+    const finalKeyText = document.getElementById('finalKeyText');
+
+    (async function verifyTrafficSo1CallbackAndShowKey() {
+      if (!taskIdParam) {
+        validKeyVaultBox.hidden = true;
+        invalidKeyBlockedBox.hidden = false;
+        blockedReasonText.textContent = 'Không tìm thấy mã phiên Get Key hợp lệ!';
+        return;
+      }
+
+      const [, currentIp] = await Promise.all([
+        pullRemoteDatabase(true),
+        fetchCurrentLinkIp()
+      ]);
+
+      const updatedTask = markTaskReachedDestination(taskIdParam, currentIp, sigParam);
+      if (!updatedTask) {
+        validKeyVaultBox.hidden = true;
+        invalidKeyBlockedBox.hidden = false;
+        blockedReasonText.textContent = 'Phiên Get Key không tồn tại hoặc đã hết hạn!';
+        return;
+      }
+
+      if (updatedTask.gameName) {
+        document.getElementById('destGameName').textContent = updatedTask.gameName;
+      }
+      if (updatedTask.gameIcon) {
+        document.getElementById('destGameIcon').src = updatedTask.gameIcon + '?v=hd';
+      }
+
+      // CHỈ KHI ĐƯỢC TÍNH TIỀN (moneyStatus === 'approved') MỚI HIỆN KEY!
+      if (updatedTask.moneyStatus === 'approved') {
+        invalidKeyBlockedBox.hidden = true;
+        validKeyVaultBox.hidden = false;
+        finalKeyText.textContent = updatedTask.keyString || keyParam || generateRandomVipKey();
+      } else {
+        validKeyVaultBox.hidden = true;
+        invalidKeyBlockedBox.hidden = false;
+        finalKeyText.textContent = '';
+        blockedReasonText.textContent = updatedTask.ipCheckNote || 'Lượt vượt link này không hợp lệ hoặc đã quá 2 lượt/IP/ngày.';
+      }
+    })();
 
     document.getElementById('btnCopyKey').addEventListener('click', () => {
       const k = document.getElementById('finalKeyText').textContent.trim();

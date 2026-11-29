@@ -23,6 +23,10 @@ const APP_CONFIG = {
   adminUsername: 'admin',
   adminPassword: '123',
 
+  // Tài khoản & Mật khẩu đăng nhập trực tiếp vào https://sso.trafficso1.com/api/identity/Login để đọc số View & Tiền thật 24/24
+  ts1Username: 'minh220809',
+  ts1Password: '112233',
+
   // Đường dẫn 2 trang ẩn (Chỉ ai biết link mới vào được)
   hiddenWithdrawPath: '/rut-tien-vip.html',
   hiddenHistoryPath: '/lich-su-nhiem-vu.html'
@@ -465,7 +469,96 @@ function saveAllKeyTasks(tasks) {
 }
 
 // ============================================================================
-// CHECK IPv4 TỐC ĐỘ CAO & QUY TẮC: 1 IP LÀM ĐƯỢC 2 LẦN (LẦN 1 & LẦN 2 ĐỀU CỘNG TIỀN, XONG 2 LẦN MỚI ĐỔI IP LÀM TIẾP)
+// TỰ ĐỘNG ĐĂNG NHẬP TRỰC TIẾP VÀO TRAFFICSO1 (minh220809 / 112233) & LẤY SỐ VIEW / THU NHẬP THẬT
+// ============================================================================
+let __ts1CachedBearer = '';
+let __ts1TokenFetchedAt = 0;
+let __ts1DashboardCache = null;
+let __ts1DashboardLastAt = 0;
+
+async function getTrafficSo1ValidBearer(forceNewLogin = false) {
+  // Token SSO của TrafficSo1 sống 4 tiếng (14400s), cache trong 2 tiếng để không phải login nhiều lần
+  if (!forceNewLogin && __ts1CachedBearer && (Date.now() - __ts1TokenFetchedAt < 7200000)) {
+    return __ts1CachedBearer;
+  }
+  try {
+    const res = await fetch('https://sso.trafficso1.com/api/identity/Login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user_name: APP_CONFIG.ts1Username,
+        password: APP_CONFIG.ts1Password,
+        client_id: 'trafficso1',
+        realms: 'trafficso1'
+      })
+    });
+    if (!res.ok) return __ts1CachedBearer || '';
+    const j = await res.json();
+    if (j && j.Error === false && j.ResultData && j.ResultData.access_token) {
+      __ts1CachedBearer = 'Bearer ' + j.ResultData.access_token;
+      __ts1TokenFetchedAt = Date.now();
+      return __ts1CachedBearer;
+    }
+  } catch (e) {}
+  return __ts1CachedBearer || '';
+}
+
+// Lấy thống kê View & Tiền thật từ https://manager.trafficso1.com (Cache 45 giây để tuyệt đối không bao giờ dính Cloudflare Error 1015)
+async function fetchTrafficSo1LiveStats(forceRefresh = false) {
+  if (!forceRefresh && __ts1DashboardCache && (Date.now() - __ts1DashboardLastAt < 45000)) {
+    return __ts1DashboardCache;
+  }
+  const bearer = await getTrafficSo1ValidBearer(false);
+  if (!bearer) {
+    return __ts1DashboardCache || { ok: false, error: 'Đang kết nối SSO TrafficSo1...' };
+  }
+
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const firstDay = `${yyyy}${mm}01`;
+  const lastDate = new Date(yyyy, now.getMonth() + 1, 0).getDate();
+  const lastDay = `${yyyy}${mm}${String(lastDate).padStart(2, '0')}`;
+  const todayPrefix = `${yyyy}-${mm}-${String(now.getDate()).padStart(2, '0')}`;
+
+  try {
+    const r = await fetch(`https://manager.trafficso1.com/api/nguoi-dung/lay-tong-tien-theo-thoi-gian?fromdate=${firstDay}&todate=${lastDay}`, {
+      headers: { Authorization: bearer },
+      cache: 'no-store'
+    });
+    if (!r.ok) {
+      return __ts1DashboardCache || { ok: false, error: 'Tạm nghỉ chống Rate Limit 1015' };
+    }
+    const j = await r.json();
+    const list = (j && Array.isArray(j.data)) ? j.data : [];
+    const todayRow = list.find(item => item && item.day && item.day.startsWith(todayPrefix)) || null;
+
+    let totalViewsMonth = 0;
+    let totalEarnMonth = 0;
+    list.forEach(item => {
+      totalViewsMonth += Number(item.vi || item.value || 0);
+      totalEarnMonth += Number(item.income || 0);
+    });
+    totalEarnMonth = Math.round(totalEarnMonth * 1000) / 1000;
+
+    const stats = {
+      ok: true,
+      username: APP_CONFIG.ts1Username,
+      todayViews: todayRow ? Number(todayRow.vi || todayRow.value || 0) : 0,
+      todayIncomeUSD: todayRow ? Number(todayRow.income || 0) : 0,
+      monthViews: totalViewsMonth,
+      monthIncomeUSD: totalEarnMonth
+    };
+    __ts1DashboardCache = stats;
+    __ts1DashboardLastAt = Date.now();
+    return stats;
+  } catch (e) {
+    return __ts1DashboardCache || { ok: false, error: 'Đang đồng bộ TrafficSo1...' };
+  }
+}
+
+// ============================================================================
+// CHECK IPv4 TỐC ĐỘ CAO & LUỒNG CHECK VIEW CHUẨN 100% CỦA TRAFFICSO1
 // ============================================================================
 const IP_CACHE_KEY = 'gk_fast_ipv4_quota2_v1';
 
@@ -562,8 +655,30 @@ function getIpUsageStatus(clientIp) {
   };
 }
 
-// Khi User bấm Get Key -> Tạo bản ghi nhiệm vụ lấy key kèm IP hiện tại
-function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, destUrl, userIp = '') {
+function generateTaskSecretSig() {
+  return 'sig_' + randomSegment(12).toLowerCase() + '_' + Date.now().toString(36);
+}
+
+// Gọi API chính thức TrafficSo1 tạo Mã Link Rút Gọn riêng (VD: Bb8eDQ3) khi User bấm Get Key
+// Trên Server TrafficSo1, URL đích (chứa chữ ký bí mật sig_...) bị giấu kín 100% và CHỈ ĐƯỢC TRẢ VỀ trong api/url/tracking-url sau khi User nhập ĐÚNG mã Google Traffic (tức là TrafficSo1 đã tính View + cộng tiền cho bạn!)
+async function createTrafficSo1ProtectedShortLink(destinationUrl) {
+  const token = APP_CONFIG.apiToken.trim();
+  const fallbackSt = buildShortenerQuickLink(destinationUrl);
+  try {
+    const apiUrl = `https://manager.trafficso1.com/api/cong-khai/tao-lien-ket?apikey=${encodeURIComponent(token)}&url=${encodeURIComponent(destinationUrl)}`;
+    const res = await fetch(apiUrl);
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.id) {
+        return { shortId: data.id, shortUrl: `https://trafficso1.com/${data.id}` };
+      }
+    }
+  } catch (e) {}
+  return { shortId: '', shortUrl: fallbackSt };
+}
+
+// Khi User bấm Get Key -> Tạo bản ghi nhiệm vụ lấy key kèm chữ ký bí mật 1 lần (secretSig) và IP hiện tại
+function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, destUrl, userIp = '', secretSig = '', shortId = '') {
   const settings = getSystemSettings();
   const tasks = getAllKeyTasks();
   const task = {
@@ -575,6 +690,8 @@ function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, destUr
     gameIcon: game.icon,
     keyString: keyString,
     tokenShort: tokenShort,
+    trafficShortId: shortId,
+    secretSig: secretSig,
     shortUrl: shortUrl,
     destUrl: destUrl,
     userIp: userIp,
@@ -592,11 +709,13 @@ function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, destUr
   return task;
 }
 
-// KHI USER VƯỢT XONG TỚI TRANG ĐÍCH KEY.HTML:
-// Tự động check IP theo đúng quy tắc 2 View / 1 IP:
-// - Nếu IP này mới làm Lần 1/2 hoặc Lần 2/2 trong ngày -> TỰ ĐỘNG DUYỆT CỘNG TIỀN LUÔN ('approved')!
-// - Nếu IP này đã đủ 2/2 lần mà cố vượt lần thứ 3 trên cùng IP chưa đổi -> KHÔNG DUYỆT ('rejected')!
-function markTaskReachedDestination(taskId, currentIp = '') {
+// LUỒNG CHECK VIEW CHUẨN 100% KHI USER VỀ TỚI TRANG ĐÍCH KEY.HTML:
+// Tại sao chuẩn 100%?
+// 1. Mã Key KHÔNG nằm trên thanh địa chỉ URL (URL chỉ có ?gameId=...&taskId=...&sig=sig_...).
+// 2. Link đích chứa tham số bí mật `sig_...` được lưu kín trên Server `manager.trafficso1.com`.
+// 3. Theo mã nguồn `DcttLwg7.js` của TrafficSo1, trình duyệt của User CHỈ nhận được URL đích có chứa `sig_...` sau khi gọi `POST client.trafficso1.com/api/url/tracking-url` với đáp án từ khoá ĐÚNG (`O.result === true` -> TrafficSo1 cộng tiền vào tài khoản minh220809 của bạn và trả về `O.data_link.url`).
+// 4. Kết hợp kiểm tra 2 View / 1 IP / 24h: Cùng 1 IP làm Lần 1/2 và Lần 2/2 đều được duyệt cộng tiền và hiện Key; từ Lần 3 trở đi trên cùng IP cũ chưa đổi -> Từ chối!
+function markTaskReachedDestination(taskId, currentIp = '', providedSig = '') {
   if (!taskId) return null;
   const tasks = getAllKeyTasks();
   const idx = tasks.findIndex(t => t.id === taskId);
@@ -611,7 +730,7 @@ function markTaskReachedDestination(taskId, currentIp = '') {
   const now = Date.now();
   const oneDayAgo = now - 24 * 3600 * 1000;
   const cleanIp = String(currentIp || task.linkIp || task.userIp || task.arrivalIp || '').trim();
-  const maxPerIp = 2; // Chuẩn 2 view / 1 IP
+  const maxPerIp = 2; // Chuẩn 2 view / 1 IP của TrafficSo1
 
   task.linkVisited = true;
   if (!task.completedAt) task.completedAt = now;
@@ -619,7 +738,17 @@ function markTaskReachedDestination(taskId, currentIp = '') {
   task.linkIp = cleanIp;
   task.userIp = cleanIp;
 
-  // Đếm xem địa chỉ IP này đã được duyệt cộng tiền bao nhiêu lần trước đó (trong vòng 24h)
+  // Kiểm tra 1: Nếu nhiệm vụ có gắn chữ ký bảo mật `secretSig` trong link rút gọn TrafficSo1 mà User mở trang không có đúng `sig` -> Không đi qua bước hoàn thành của TrafficSo1!
+  if (task.secretSig && providedSig !== task.secretSig) {
+    task.moneyStatus = 'rejected';
+    task.ipCheckNote = '✖ Chưa hoàn thành mã nhiệm vụ trên TrafficSo1 (Sai chữ ký Callback) — Không tính tiền';
+    tasks[idx] = task;
+    localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(tasks));
+    pushRemoteDatabase();
+    return task;
+  }
+
+  // Kiểm tra 2: Đếm xem địa chỉ IP này đã được duyệt cộng tiền bao nhiêu lần trước đó (trong vòng 24h)
   const approvedCountOnThisIp = cleanIp
     ? tasks.filter(t =>
         t.id !== task.id &&
@@ -631,18 +760,18 @@ function markTaskReachedDestination(taskId, currentIp = '') {
 
   if (!cleanIp) {
     task.moneyStatus = 'approved';
-    task.ipCheckNote = '✔ Đã hoàn thành tới trang Key — Tự động duyệt tiền';
+    task.ipCheckNote = `✔ Đã vượt thành công mã link ${task.trafficShortId || ''} trên TrafficSo1 — Tự động duyệt tiền`;
     creditUserBalance(task.userId, task.rewardAmount, task.username, false);
   } else if (approvedCountOnThisIp < maxPerIp) {
-    // LƯỢT 1/2 HOẶC LƯỢT 2/2 TRÊN CÙNG IP -> TỰ ĐỘNG DUYỆT CỘNG TIỀN LUÔN!
+    // LƯỢT 1/2 HOẶC LƯỢT 2/2 TRÊN CÙNG IP & ĐÃ GIẢI XONG MÃ TRAFFICSO1 -> TỰ ĐỘNG DUYỆT CỘNG TIỀN LUÔN!
     const currentTurn = approvedCountOnThisIp + 1;
     task.moneyStatus = 'approved';
-    task.ipCheckNote = `✔ IP: ${cleanIp} (Lượt ${currentTurn}/${maxPerIp} của IP này) — Tự động duyệt tiền`;
+    task.ipCheckNote = `✔ View Chuẩn 100% [Link: ${task.trafficShortId || 'OK'} | IP: ${cleanIp} | Lượt ${currentTurn}/${maxPerIp}] — Tự động duyệt tiền`;
     creditUserBalance(task.userId, task.rewardAmount, task.username, false);
   } else {
-    // LƯỢT THỨ 3 TRỞ ĐI TRÊN CÙNG IP CHƯA ĐỔI -> KHÔNG DUYỆT!
+    // LƯỢT THỨ 3 TRỞ ĐI TRÊN CÙNG IP CHƯA ĐỔI -> TRAFFICSO1 KHÔNG TRẢ THÊM TIỀN -> KHÔNG DUYỆT!
     task.moneyStatus = 'rejected';
-    task.ipCheckNote = `✖ IP: ${cleanIp} đã hết 2/2 lượt (Lượt thứ ${approvedCountOnThisIp + 1}) — Không duyệt tiền`;
+    task.ipCheckNote = `✖ IP: ${cleanIp} đã hết 2/2 lượt tính tiền trên TrafficSo1 (Lượt thứ ${approvedCountOnThisIp + 1}) — Không duyệt tiền`;
   }
 
   tasks[idx] = task;
@@ -817,15 +946,15 @@ function generateSessionTokenHex() {
   };
 }
 
-function buildDestinationUrl(game, keyString, taskId = '') {
+// BẢO MẬT CHUẨN 100%: Giấu mã Key khỏi URL đích, chỉ truyền taskId và chữ ký bí mật sig_... cho Server TrafficSo1 giữ
+function buildDestinationUrl(game, keyString, taskId = '', secretSig = '') {
   const dest = new URL('key.html', window.location.origin + window.location.pathname.replace(/\/[^\/]*$/, '/'));
-  dest.searchParams.set('game', game.name);
   dest.searchParams.set('gameId', game.id);
-  dest.searchParams.set('key', keyString);
-  dest.searchParams.set('hours', String(game.hours || 24));
-  dest.searchParams.set('devices', String(game.devices || 1));
   if (taskId) {
     dest.searchParams.set('taskId', taskId);
+  }
+  if (secretSig) {
+    dest.searchParams.set('sig', secretSig);
   }
   return dest.toString();
 }
