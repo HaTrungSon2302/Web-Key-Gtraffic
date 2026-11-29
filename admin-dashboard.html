@@ -349,6 +349,7 @@
                     <th>Mật Khẩu</th>
                     <th>Ngày Tạo</th>
                     <th>Trạng Thái</th>
+                    <th>Số Link Đã Vượt</th>
                     <th>Số Dư Ví</th>
                     <th>Tổng Đã Kiếm</th>
                     <th>Quản Lý Tài Khoản / Cộng Tiền</th>
@@ -603,11 +604,32 @@
           stHtml = `<span class="st-pill pending">⏳ Chờ Admin Duyệt</span>`;
         }
 
+        const unameLower = (u.username || '').toLowerCase();
+        const userTasks = tasks.filter(t =>
+          t && ((u.id && t.userId === u.id) || (t.username && t.username.toLowerCase() === unameLower))
+        );
+        const approvedUserTasks = userTasks.filter(t => t.moneyStatus === 'approved');
+        const rejectedUserTasks = userTasks.filter(t => t.moneyStatus === 'rejected');
+        const approvedLinkCount = approvedUserTasks.length;
+        const expectedTaskMoney = approvedUserTasks.reduce((sum, t) => sum + (Number(t.rewardAmount) || 0), 0);
+        const isMoneyMatched = (Number(u.totalEarned) || 0) === expectedTaskMoney;
+
+        const linkCrossCheckHtml = `
+          <div>
+            <strong style="color:#54e4ff;font-size:0.92rem;">✔ ${approvedLinkCount} Link</strong>
+            <div style="font-size:0.73rem;margin-top:2px;color:${isMoneyMatched ? '#8ee7c7' : '#ffe699'};font-weight:600;">
+              = ${formatVND(expectedTaskMoney)} ${isMoneyMatched ? '(✔ Khớp 100%)' : '(⚡ Đã cộng/trừ tay)'}
+            </div>
+            ${rejectedUserTasks.length > 0 ? `<div style="font-size:0.68rem;color:#94a3b8;margin-top:1px;">(Bị từ chối: ${rejectedUserTasks.length} link)</div>` : ''}
+          </div>
+        `;
+
         tr.innerHTML = `
           <td><strong style="color:#fff;font-size:0.95rem;">${u.username}</strong></td>
           <td style="font-family:monospace;color:#94a3b8;">${u.password}</td>
           <td style="font-size:0.78rem;color:#94a3b8;">${formatDateTime(u.createdAt)}</td>
           <td>${stHtml}</td>
+          <td>${linkCrossCheckHtml}</td>
           <td><strong style="color:#54e4ff;">${formatVND(u.balance)}</strong></td>
           <td style="color:#8ee7c7;">${formatVND(u.totalEarned)}</td>
           <td>
