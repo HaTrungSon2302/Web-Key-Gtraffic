@@ -119,7 +119,10 @@
         fetchCurrentLinkIp()
       ]);
 
-      const updatedTask = markTaskReachedDestination(taskIdParam, currentIp, sigParam);
+      const checkIpMeta = await verifyIpWithCheckIpComVn(currentIp);
+      const finalIp = (checkIpMeta && isValidIPv4Numeric(checkIpMeta.ip)) ? checkIpMeta.ip : currentIp;
+
+      const updatedTask = markTaskReachedDestination(taskIdParam, finalIp, sigParam, checkIpMeta);
       if (!updatedTask) {
         validKeyVaultBox.hidden = true;
         invalidKeyBlockedBox.hidden = false;

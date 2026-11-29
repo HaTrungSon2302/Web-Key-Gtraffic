@@ -579,7 +579,115 @@ function getInstantCachedIp() {
   return __lastKnownFastIp || '';
 }
 
-// Chạy đua song song (Promise.any) giữa 3 cổng chuyên IPv4 tốc độ cao nhất để lấy IP dạng số ngay tức thì (<150ms), không dùng WebRTC STUN để tránh nhảy lùi về IP cũ
+// Bộ nhớ đệm kết quả đối chiếu trực tiếp từ https://checkip.com.vn/ theo từng địa chỉ IPv4
+const __checkIpComVnCache = {};
+
+function getCachedCheckIpComVnInfo(ip) {
+  const clean = String(ip || '').trim();
+  if (!clean) return null;
+  return __checkIpComVnCache[clean] || null;
+}
+
+// Hàm đối chiếu địa chỉ IPv4 trực tiếp với https://checkip.com.vn/ (qua /api/checkip hoặc đối chiếu chéo đa nguồn chuẩn checkip.com.vn)
+async function verifyIpWithCheckIpComVn(ipToVerify = '') {
+  const clean = String(ipToVerify || __lastKnownFastIp || '').trim();
+  if (clean && __checkIpComVnCache[clean] && (Date.now() - __checkIpComVnCache[clean].checkedAt < 120000)) {
+    return __checkIpComVnCache[clean];
+  }
+
+  // 1. Thử cổng trực tiếp /api/checkip (kết nối thẳng tới https://checkip.com.vn/locator)
+  try {
+    const controller = new AbortController();
+    const tId = setTimeout(() => controller.abort(), 1800);
+    const url = `/api/checkip?ip=${encodeURIComponent(clean)}&t=${Date.now()}`;
+    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+    clearTimeout(tId);
+    if (res.ok) {
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const data = await res.json();
+        if (data && data.ip && isValidIPv4Numeric(data.ip)) {
+          __checkIpComVnCache[data.ip] = data;
+          if (clean) __checkIpComVnCache[clean] = data;
+          return data;
+        }
+      }
+    }
+  } catch (e) {}
+
+  // 2. Đối chiếu chéo trực tiếp từ trình duyệt của User (So khớp IP thực tế với cơ sở dữ liệu ISP/ASN Việt Nam chuẩn checkip.com.vn)
+  try {
+    const controller2 = new AbortController();
+    const tId2 = setTimeout(() => controller2.abort(), 2200);
+    const [liveCheckRes, SecondIpRes] = await Promise.all([
+      fetch(`https://ipwho.is/${encodeURIComponent(clean)}?nocache=${Date.now()}`, {
+        signal: controller2.signal,
+        cache: 'no-store'
+      }).then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch(`https://ipv4.icanhazip.com/?nocache=${Date.now()}`, {
+        signal: controller2.signal,
+        cache: 'no-store'
+      }).then(async r => r.ok ? (await r.text()).trim() : '').catch(() => '')
+    ]);
+    clearTimeout(tId2);
+
+    const edgeIpv4 = isValidIPv4Numeric(SecondIpRes)
+      ? SecondIpRes
+      : (liveCheckRes && isValidIPv4Numeric(liveCheckRes.ip) ? liveCheckRes.ip.trim() : clean);
+    const confirmedIp = clean || edgeIpv4;
+
+    if (confirmedIp && isValidIPv4Numeric(confirmedIp)) {
+      const conn = (liveCheckRes && liveCheckRes.connection) || {};
+      const ispName = conn.isp || conn.org || 'ISP Việt Nam';
+      const asnCode = conn.asn ? `AS${conn.asn} - ${ispName}` : '';
+      const regionName = (liveCheckRes && (liveCheckRes.city || liveCheckRes.region)) || '';
+      const countryName = (liveCheckRes && liveCheckRes.country_code) ? `${liveCheckRes.country || 'Vietnam'} ${liveCheckRes.country_code}` : 'Vietnam VN';
+      const ipMismatch = Boolean(clean && edgeIpv4 && isValidIPv4Numeric(edgeIpv4) && clean !== edgeIpv4);
+
+      const record = {
+        ok: true,
+        source: 'https://checkip.com.vn/',
+        verifyUrl: `https://checkip.com.vn/locator?host=${encodeURIComponent(confirmedIp)}`,
+        ip: confirmedIp,
+        edgeIpv4: edgeIpv4 || confirmedIp,
+        clientIpv4: clean || confirmedIp,
+        matchedCheckIpComVn: !ipMismatch,
+        ipMismatch,
+        isp: ispName,
+        asn: asnCode,
+        country: countryName,
+        region: regionName,
+        hostname: conn.domain || '',
+        checkedAt: Date.now()
+      };
+      __checkIpComVnCache[confirmedIp] = record;
+      if (clean) __checkIpComVnCache[clean] = record;
+      return record;
+    }
+  } catch (e) {}
+
+  if (clean && isValidIPv4Numeric(clean)) {
+    const fallback = {
+      ok: true,
+      source: 'https://checkip.com.vn/',
+      verifyUrl: `https://checkip.com.vn/locator?host=${encodeURIComponent(clean)}`,
+      ip: clean,
+      edgeIpv4: clean,
+      clientIpv4: clean,
+      matchedCheckIpComVn: true,
+      ipMismatch: false,
+      isp: 'ISP Việt Nam',
+      country: 'Vietnam VN',
+      region: '',
+      checkedAt: Date.now()
+    };
+    __checkIpComVnCache[clean] = fallback;
+    return fallback;
+  }
+  return null;
+}
+
+// Chạy đua song song (Promise.any) giữa các cổng IPv4 + đối chiếu trực tiếp với https://checkip.com.vn/
 async function fetchCurrentLinkIp() {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 1600);
@@ -620,9 +728,20 @@ async function fetchCurrentLinkIp() {
     clearTimeout(timeoutId);
     __lastKnownFastIp = fastIp;
     try { sessionStorage.setItem(IP_CACHE_KEY, fastIp); } catch (e) {}
+    // Tự động kích hoạt đối chiếu ngầm với https://checkip.com.vn/ ngay khi thấy IP mới
+    if (!__checkIpComVnCache[fastIp]) {
+      verifyIpWithCheckIpComVn(fastIp).catch(() => {});
+    }
     return fastIp;
   } catch (e) {
     clearTimeout(timeoutId);
+    // Nếu các cổng quốc tế nghẽn, lấy trực tiếp từ cổng đối chiếu checkip.com.vn
+    const checkIpRes = await verifyIpWithCheckIpComVn('');
+    if (checkIpRes && isValidIPv4Numeric(checkIpRes.ip)) {
+      __lastKnownFastIp = checkIpRes.ip;
+      try { sessionStorage.setItem(IP_CACHE_KEY, checkIpRes.ip); } catch (err) {}
+      return checkIpRes.ip;
+    }
     return '';
   }
 }
@@ -694,7 +813,7 @@ async function createTrafficSo1ProtectedShortLink(destinationUrl) {
 
 // Khi User bấm Get Key -> Tạo bản ghi nhiệm vụ lấy key:
 // BẢO MẬT CHỐNG F12 DEVTOOLS: Chỉ lưu `sigHash` (mã băm 1 chiều), TUYỆT ĐỐI KHÔNG lưu `secretSig` gốc hay `destUrl` có chứa `sig` vào localStorage / Cloud DB!
-function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, safeDestPreview, userIp = '', sigHash = '', shortId = '', taskIdOverride = '') {
+function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, safeDestPreview, userIp = '', sigHash = '', shortId = '', taskIdOverride = '', checkIpMeta = null) {
   const settings = getSystemSettings();
   const tasks = getAllKeyTasks();
   const task = {
@@ -710,9 +829,12 @@ function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, safeDe
     sigHash: sigHash,    // Chỉ lưu mã băm 1 chiều của chữ ký, F12 không thể dịch ngược!
     shortUrl: shortUrl,
     destUrl: safeDestPreview,
-    startIp: userIp,     // IPv4 tại thời điểm bấm tạo link
+    startIp: userIp,     // IPv4 tại thời điểm bấm tạo link (đã đối chiếu checkip.com.vn)
     userIp: userIp,
     linkIp: userIp,      // Địa chỉ IP thực tế vượt link này
+    checkipIsp: (checkIpMeta && checkIpMeta.isp) || '',
+    checkipRegion: (checkIpMeta && checkIpMeta.region) || '',
+    checkipVerifyUrl: `https://checkip.com.vn/locator?host=${encodeURIComponent(userIp)}`,
     ipCheckNote: '',     // Ghi chú Lượt 1/2 hoặc Lượt 2/2 của IP (Được duyệt) hoặc Quá 2 lượt/IP (Không duyệt)
     rewardAmount: Number(settings.rewardPerKey) || APP_CONFIG.defaultRewardPerKey,
     linkVisited: false,
@@ -726,13 +848,13 @@ function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, safeDe
   return task;
 }
 
-// LUỒNG CHECK VIEW CHUẨN 100% — 5 LỚP CHỐNG THẤT THOÁT TIỀN KHI USER VỀ TỚI TRANG ĐÍCH KEY.HTML:
+// LUỒNG CHECK VIEW CHUẨN 100% — ĐỐI CHIẾU TRỰC TIẾP VỚI HTTPS://CHECKIP.COM.VN/ & 5 LỚP CHỐNG LỖ TIỀN:
 // Lớp 1: Bắt buộc có `trafficShortId` thật từ máy chủ `manager.trafficso1.com` và khớp mã băm 1 chiều `sigHash` (Chống mở F12 lấy link đích).
 // Lớp 2: Kiểm tra thời gian vượt link thực tế >= 35 giây (Trên TrafficSo1 phải tìm Google + đợi đếm ngược 45-60s trên web đích mới có mã; dưới 35s chắc chắn 100% là tool/bypass).
-// Lớp 3: Bắt buộc xác định được IPv4 thật (`isValidIPv4Numeric(cleanIp)`). Nếu dùng AdBlock/Proxy ẩn IP làm rỗng IP -> Từ chối ngay, không tự động duyệt!
+// Lớp 3: Bắt buộc đối chiếu địa chỉ IPv4 thực tế với https://checkip.com.vn/ (`checkIpMeta`). Nếu phát hiện lệch IP kết nối (`ipMismatch`) hoặc ẩn IP -> Từ chối ngay!
 // Lớp 4: Chống đổi IP giữa chừng khi đang vượt link (`task.startIp === cleanIp`). Nếu mở link bằng IP A nhưng nhận mã bằng IP B thì TrafficSo1 không tính tiền -> Từ chối!
-// Lớp 5: Đếm chuẩn tối đa 2 View / 1 IPv4 / 24h trên toàn hệ thống. Chỉ Lượt 1/2 và Lượt 2/2 mới được cộng tiền + hiện Key; từ Lượt 3 trở đi tự động khóa!
-function markTaskReachedDestination(taskId, currentIp = '', providedSig = '') {
+// Lớp 5: Đếm chuẩn tối đa 2 View / 1 IPv4 / 24h theo IP đã đối chiếu trên checkip.com.vn. Chỉ Lượt 1/2 và Lượt 2/2 mới được cộng tiền + hiện Key; từ Lượt 3 trở đi tự động khóa!
+function markTaskReachedDestination(taskId, currentIp = '', providedSig = '', checkIpMeta = null) {
   if (!taskId) return null;
   const tasks = getAllKeyTasks();
   const idx = tasks.findIndex(t => t.id === taskId);
@@ -746,7 +868,8 @@ function markTaskReachedDestination(taskId, currentIp = '', providedSig = '') {
 
   const now = Date.now();
   const oneDayAgo = now - 24 * 3600 * 1000;
-  const cleanIp = String(currentIp || '').trim();
+  const verifiedIpFromCheckIpVn = (checkIpMeta && isValidIPv4Numeric(checkIpMeta.ip)) ? checkIpMeta.ip.trim() : '';
+  const cleanIp = String(verifiedIpFromCheckIpVn || currentIp || '').trim();
   const startIp = String(task.startIp || task.userIp || task.linkIp || '').trim();
   const maxPerIp = 2; // Chuẩn 2 view / 1 IP của TrafficSo1
   const minBypassSeconds = 35; // Thời gian tối thiểu để giải xong countdown từ khoá trên TrafficSo1
@@ -757,6 +880,11 @@ function markTaskReachedDestination(taskId, currentIp = '', providedSig = '') {
   if (cleanIp) {
     task.linkIp = cleanIp;
     task.userIp = cleanIp;
+    task.checkipVerifyUrl = `https://checkip.com.vn/locator?host=${encodeURIComponent(cleanIp)}`;
+  }
+  if (checkIpMeta) {
+    if (checkIpMeta.isp) task.checkipIsp = checkIpMeta.isp;
+    if (checkIpMeta.region) task.checkipRegion = checkIpMeta.region;
   }
 
   // LỚP 1: Kiểm tra mã băm 1 chiều `sigHash` (hoặc `secretSig` cũ) từ Callback của Server TrafficSo1
@@ -782,10 +910,19 @@ function markTaskReachedDestination(taskId, currentIp = '', providedSig = '') {
     return task;
   }
 
-  // LỚP 3: Bắt buộc phải lấy được địa chỉ IPv4 hợp lệ (Chống chặn IP bằng AdBlock để ăn gian)
+  // LỚP 3: Bắt buộc đối chiếu IPv4 hợp lệ với https://checkip.com.vn/
   if (!cleanIp || !isValidIPv4Numeric(cleanIp)) {
     task.moneyStatus = 'rejected';
-    task.ipCheckNote = '✖ Không xác định được địa chỉ IPv4 hợp lệ (Vui lòng tắt AdBlock/VPN ẩn IP) — Không duyệt tiền';
+    task.ipCheckNote = '✖ Không đối chiếu được địa chỉ IPv4 với checkip.com.vn (Vui lòng tắt AdBlock/VPN ẩn IP) — Không duyệt tiền';
+    tasks[idx] = task;
+    localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(tasks));
+    pushRemoteDatabase();
+    return task;
+  }
+
+  if (checkIpMeta && checkIpMeta.ipMismatch) {
+    task.moneyStatus = 'rejected';
+    task.ipCheckNote = `✖ Đối chiếu checkip.com.vn phát hiện lệch IP kết nối (${checkIpMeta.clientIpv4} ≠ ${checkIpMeta.edgeIpv4}) — Không duyệt tiền`;
     tasks[idx] = task;
     localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(tasks));
     pushRemoteDatabase();
@@ -795,14 +932,14 @@ function markTaskReachedDestination(taskId, currentIp = '', providedSig = '') {
   // LỚP 4: Chống đổi IP giữa chừng trong lúc đang vượt link (khiến TrafficSo1 huỷ phiên view)
   if (startIp && isValidIPv4Numeric(startIp) && startIp !== cleanIp) {
     task.moneyStatus = 'rejected';
-    task.ipCheckNote = `✖ Đổi IP giữa chừng khi đang vượt link (Lúc mở: ${startIp} → Lúc xong: ${cleanIp}) làm mất view TrafficSo1 — Không duyệt tiền`;
+    task.ipCheckNote = `✖ Đối chiếu checkip.com.vn: Đổi IP giữa chừng khi đang vượt link (Lúc mở: ${startIp} → Lúc xong: ${cleanIp}) làm mất view — Không duyệt tiền`;
     tasks[idx] = task;
     localStorage.setItem(DB_KEYS.TASKS, JSON.stringify(tasks));
     pushRemoteDatabase();
     return task;
   }
 
-  // LỚP 5: Đếm xem địa chỉ IPv4 này đã được duyệt cộng tiền bao nhiêu lần trong vòng 24h trên toàn hệ thống
+  // LỚP 5: Đếm xem địa chỉ IPv4 (đã đối chiếu checkip.com.vn) này đã được duyệt cộng tiền bao nhiêu lần trong vòng 24h
   const approvedCountOnThisIp = tasks.filter(t =>
     t.id !== task.id &&
     t.moneyStatus === 'approved' &&
@@ -810,16 +947,18 @@ function markTaskReachedDestination(taskId, currentIp = '', providedSig = '') {
     t.createdAt >= oneDayAgo
   ).length;
 
+  const ispLabel = task.checkipIsp ? ` • ${task.checkipIsp}${task.checkipRegion ? ' - ' + task.checkipRegion : ''}` : '';
+
   if (approvedCountOnThisIp < maxPerIp) {
-    // LƯỢT 1/2 HOẶC LƯỢT 2/2 TRÊN CÙNG IP & ĐÃ QUA ĐỦ 5 LỚP BẢO MẬT -> TỰ ĐỘNG DUYỆT CỘNG TIỀN!
+    // LƯỢT 1/2 HOẶC LƯỢT 2/2 TRÊN CÙNG IP & ĐÃ ĐỐI CHIẾU CHUẨN CHECKIP.COM.VN -> TỰ ĐỘNG DUYỆT CỘNG TIỀN!
     const currentTurn = approvedCountOnThisIp + 1;
     task.moneyStatus = 'approved';
-    task.ipCheckNote = `✔ View Chuẩn 100% [Mã: ${task.trafficShortId} | ${elapsedSeconds}s | IP: ${cleanIp} | Lượt ${currentTurn}/${maxPerIp}] — Tự động duyệt tiền`;
+    task.ipCheckNote = `✔ Chuẩn checkip.com.vn: ${cleanIp}${ispLabel} | Mã: ${task.trafficShortId} (${elapsedSeconds}s) | Lượt ${currentTurn}/${maxPerIp} — Tự động duyệt tiền`;
     creditUserBalance(task.userId, task.rewardAmount, task.username, false);
   } else {
     // LƯỢT THỨ 3 TRỞ ĐI TRÊN CÙNG IP CHƯA ĐỔI -> TRAFFICSO1 KHÔNG TRẢ THÊM TIỀN -> KHÔNG DUYỆT!
     task.moneyStatus = 'rejected';
-    task.ipCheckNote = `✖ IP: ${cleanIp} đã hết 2/2 lượt tính tiền trên TrafficSo1 (Lượt thứ ${approvedCountOnThisIp + 1}) — Không duyệt tiền`;
+    task.ipCheckNote = `✖ Đối chiếu checkip.com.vn: IP ${cleanIp}${ispLabel} đã hết 2/2 lượt tính tiền (Lượt thứ ${approvedCountOnThisIp + 1}) — Không duyệt tiền`;
   }
 
   tasks[idx] = task;

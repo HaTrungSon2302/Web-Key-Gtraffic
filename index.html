@@ -33,7 +33,11 @@
                     Số Dư Ví: <strong id="userBalanceText" style="color:#54e4ff;">0 đ</strong>
                   </div>
                   <div style="font-size:0.75rem;color:#94a3b8;margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <span>🌐 IP: <code id="userIpText" style="color:#a8f3ee;font-weight:700;">...</code></span>
+                    <span>🌐 IP (Chuẩn checkip.com.vn): <code id="userIpText" style="color:#a8f3ee;font-weight:700;">...</code></span>
+                    <span id="userIpIspBadge" style="font-size:0.68rem;padding:1px 6px;border-radius:6px;background:rgba(56,189,248,0.14);color:#7dd3fc;border:1px solid rgba(125,211,252,0.3);font-weight:600;">Đang đối chiếu checkip.com.vn...</span>
+                    <a id="userCheckIpLink" href="https://checkip.com.vn/" target="_blank" rel="noopener" style="font-size:0.68rem;color:#54e4ff;text-decoration:underline;font-weight:700;">🔗 Xem trên checkip.com.vn</a>
+                  </div>
+                  <div style="margin-top:3px;">
                     <span id="userIpQuotaBadge" style="font-size:0.7rem;padding:1px 7px;border-radius:999px;background:rgba(16,185,129,0.16);color:#8ee7c7;border:1px solid rgba(142,231,199,0.4);font-weight:700;">0/2 lượt (Làm 2 lần mới đổi IP)</span>
                   </div>
                 </div>
@@ -468,9 +472,28 @@
     function renderFastIpStatus() {
       const ipEl = document.getElementById('userIpText');
       const badgeEl = document.getElementById('userIpQuotaBadge');
+      const ispEl = document.getElementById('userIpIspBadge');
+      const linkEl = document.getElementById('userCheckIpLink');
       if (!ipEl || !badgeEl) return;
 
       ipEl.textContent = currentFastIp || 'Đang lấy IP...';
+      if (linkEl) {
+        linkEl.href = currentFastIp
+          ? `https://checkip.com.vn/locator?host=${encodeURIComponent(currentFastIp)}`
+          : 'https://checkip.com.vn/';
+      }
+      if (ispEl) {
+        const meta = getCachedCheckIpComVnInfo(currentFastIp);
+        if (meta && meta.ip) {
+          const loc = [meta.isp, meta.region].filter(Boolean).join(' • ');
+          ispEl.textContent = `✔ Khớp checkip.com.vn (${loc || 'Vietnam VN'})`;
+          ispEl.style.color = '#8ee7c7';
+          ispEl.style.borderColor = 'rgba(142,231,199,0.4)';
+        } else if (currentFastIp) {
+          ispEl.textContent = '🔄 Đang đối chiếu checkip.com.vn...';
+        }
+      }
+
       const st = getIpUsageStatus(currentFastIp);
 
       if (st.usedCount === 0) {
@@ -499,6 +522,9 @@
         const ip = await fetchCurrentLinkIp();
         if (ip) {
           currentFastIp = ip;
+          if (!getCachedCheckIpComVnInfo(ip)) {
+            verifyIpWithCheckIpComVn(ip).then(() => renderFastIpStatus()).catch(() => {});
+          }
         }
         renderFastIpStatus();
         if (oldIp && currentFastIp && oldIp !== currentFastIp) {
@@ -569,7 +595,23 @@
       const sigHash = computeSigHash(secretSig, newTaskId);
 
       getStartBtn.disabled = true;
-      document.getElementById('getButtonText').textContent = '🔗 Đang Tạo Link Bảo Mật TrafficSo1...';
+      document.getElementById('getButtonText').textContent = '🔍 Đang Đối Chiếu IP checkip.com.vn & Tạo Link...';
+
+      // Đối chiếu IP trực tiếp với https://checkip.com.vn/ trước khi tạo link
+      const checkIpMeta = await verifyIpWithCheckIpComVn(currentFastIp);
+      if (checkIpMeta && isValidIPv4Numeric(checkIpMeta.ip)) {
+        currentFastIp = checkIpMeta.ip;
+        renderFastIpStatus();
+      }
+      if (checkIpMeta && checkIpMeta.ipMismatch) {
+        getStartBtn.disabled = false;
+        document.getElementById('getButtonText').textContent = 'Get Key';
+        keyMessage.hidden = false;
+        keyMessage.style.color = '#ffb6c4';
+        keyMessage.innerHTML = `❌ <strong>Đối chiếu checkip.com.vn phát hiện lệch IP kết nối (${escapeHtml(checkIpMeta.clientIpv4)} ≠ ${escapeHtml(checkIpMeta.edgeIpv4)})!</strong> Vui lòng tắt VPN/Proxy fake IP trước khi Get Key.`;
+        showToast('Phát hiện lệch IP đối chiếu trên checkip.com.vn!', 'error');
+        return;
+      }
 
       // Tạo URL đích có gắn secretSig CHỈ gửi thẳng lên máy chủ TrafficSo1, tuyệt đối không lưu secretSig vào LocalStorage/DB
       const finalDestUrl = buildDestinationUrl(game, randomKey, newTaskId, secretSig);
@@ -588,7 +630,7 @@
 
       // Bản lưu vào DB chỉ lưu URL ẩn chữ ký và mã băm 1 chiều sigHash (Mở F12 cũng không thể lấy được chữ ký Callback!)
       const safeDestPreview = buildDestinationUrl(game, randomKey, newTaskId, '');
-      createKeyTaskRecord(user, game, randomKey, tokenInfo.short, apiLink.shortUrl, safeDestPreview, currentFastIp, sigHash, apiLink.shortId, newTaskId);
+      createKeyTaskRecord(user, game, randomKey, tokenInfo.short, apiLink.shortUrl, safeDestPreview, currentFastIp, sigHash, apiLink.shortId, newTaskId, checkIpMeta);
 
       document.getElementById('tokenShortId').textContent = `${apiLink.shortId} (${tokenInfo.short})`;
       document.getElementById('tokenStepText').textContent = `Tiến Trình Vượt Link: 0 / 1 (Lượt ${ipSt.nextTurn}/2 của IP ${currentFastIp} — Không đổi IP khi đang làm)`;

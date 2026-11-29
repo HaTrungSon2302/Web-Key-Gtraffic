@@ -550,6 +550,12 @@
             `;
           }
 
+          const taskIp = t.linkIp || t.userIp || t.startIp || '';
+          const checkIpUrl = taskIp ? `https://checkip.com.vn/locator?host=${encodeURIComponent(taskIp)}` : 'https://checkip.com.vn/';
+          const checkIpLinkHtml = taskIp
+            ? `<div style="margin-top:3px;font-size:0.71rem;"><a href="${checkIpUrl}" target="_blank" rel="noopener" style="color:#54e4ff;text-decoration:underline;">🔗 Đối chiếu IP ${taskIp} trên checkip.com.vn</a></div>`
+            : '';
+
           tr.innerHTML = `
             <td style="font-size:0.78rem;color:#94a3b8;">${formatDateTime(t.createdAt)}</td>
             <td><strong style="color:#fff;">${t.username}</strong></td>
@@ -562,6 +568,7 @@
             <td style="font-family:monospace;color:#54e4ff;font-size:0.8rem;">
               <div>${t.keyString}</div>
               ${t.ipCheckNote ? `<div style="margin-top:3px;font-size:0.73rem;color:${t.moneyStatus === 'approved' ? '#8ee7c7' : '#ffb6c4'};">${t.ipCheckNote}</div>` : ''}
+              ${checkIpLinkHtml}
             </td>
             <td>${visitHtml}</td>
             <td style="font-weight:700;color:#8ee7c7;">+${formatVND(t.rewardAmount)}</td>
