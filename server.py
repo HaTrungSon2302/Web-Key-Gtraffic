@@ -3,8 +3,11 @@ import http.server, json, os, time, threading, tempfile, secrets, hashlib, hmac,
 from pathlib import Path
 from urllib.parse import urlsplit
 from http.cookies import SimpleCookie
+from contextvars import ContextVar
+REQUEST_DB=ContextVar("request_db",default=None)
 BASE=Path(__file__).resolve().parent
-DB=BASE/'data-v7.json'; LOCK=threading.RLock(); SESSIONS={}; DAY=86400000
+DB=BASE/'data-v7.json'; LOCK=threading.RLock(); DAY=86400000
+STATIC=BASE/'public'
 SETTINGS=dict(rewardPerKey=350,minWithdraw=10000,rateRules=[dict(minLinksPerDay=n,maintainDays=3,rewardRate=r) for n,r in [(300,400),(500,500),(800,600)]],topBonuses=[200000,100000,50000],leaderboardEnabled=True,maintenanceMode=False,maintenanceMessage='Hệ thống đang bảo trì. Vui lòng quay lại sau.')
 def now(): return int(time.time()*1000)
 def day(t): return (int(t)+25200000)//DAY*DAY-25200000
@@ -17,6 +20,7 @@ def verify(p,h):
     except (ValueError,AttributeError): return False
 def make_user(name,p,role='member',balance=0): return dict(id=uid(),username=name,passwordHash=hashpw(p),role=role,status='approved',balance=balance,totalEarned=balance,createdAt=now())
 def save(d):
+    if REQUEST_DB.get() is not None: return
     fd,p=tempfile.mkstemp(dir=BASE,prefix='.v7-');
     try:
         with os.fdopen(fd,'w',encoding='utf-8') as f: json.dump(d,f,ensure_ascii=False)
@@ -24,6 +28,7 @@ def save(d):
     finally:
         if os.path.exists(p): os.unlink(p)
 def load():
+    if REQUEST_DB.get() is not None: return REQUEST_DB.get()
     if not DB.exists():
         a=make_user('admin',os.environ.get('GT_ADMIN_PASSWORD','DemoAdmin123!'),'admin'); u=make_user('uservip','DemoMember123!',balance=15000)
         d=dict(users=[a,u],tasks=[],withdrawals=[],settings=SETTINGS.copy(),ledger=[],notifications=[],topAwards=[])
@@ -73,7 +78,7 @@ class Server(http.server.ThreadingHTTPServer):
         if isinstance(sys.exc_info()[1],(ConnectionAbortedError,ConnectionResetError,BrokenPipeError)): return
         super().handle_error(*a)
 class Handler(http.server.SimpleHTTPRequestHandler):
-    def __init__(self,*a,**kw): super().__init__(*a,directory=str(BASE),**kw)
+    def __init__(self,*a,**kw): super().__init__(*a,directory=str(STATIC),**kw)
     def end_headers(self):
         self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','no-referrer'); self.send_header('Content-Security-Policy',"default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"); super().end_headers()
     def send_json(self,o,status=200,cookie=None):
@@ -85,7 +90,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             c=SimpleCookie(self.headers.get('Cookie','')); return c['gt_session'].value if 'gt_session' in c else ''
         except Exception:return ''
     def user(self,d):
-        s=SESSIONS.get(self.token()); return next((u for u in d['users'] if s and s[1]>time.time() and u['id']==s[0]),None)
+        s=d.get('sessions',{}).get(self.token()); return next((u for u in d['users'] if s and s[1]>time.time() and u['id']==s[0] and u['status']!='banned'),None)
     def do_GET(self):
         p=urlsplit(self.path).path
         if p=='/api/health': return self.send_json(dict(ok=True,time=now()))
@@ -97,7 +102,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     if admin: out['users']=[public(v) for v in d['users'] if v['role']=='member']
                 return self.send_json(out)
         aliases={'/':'/index.html','/admin':'/admin-dashboard.html','/get-key':'/index.html','/key':'/key.html'}
-        allowed={'/'+x.name for x in BASE.glob('*.html')}|{'/style.css','/app.js'}
+        allowed={'/'+x.name for x in STATIC.glob('*.html')}|{'/style.css','/app.js'}
         p=aliases.get(p,p if p.endswith(('.html','.js','.css')) else p+'.html')
         if p not in allowed: return self.send_error(404)
         self.path=p; super().do_GET()
@@ -105,21 +110,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         try:
             require(urlsplit(self.path).path=='/api/action','API không hợp lệ.')
             # Reject cross-origin browser requests; local-only cookie session.
-            origin=self.headers.get('Origin'); require(not origin or origin=='http://'+self.headers.get('Host',''),'Nguồn yêu cầu không hợp lệ.')
+            origin=self.headers.get('Origin'); require(not origin or origin==getattr(self,'scheme','http')+'://'+self.headers.get('Host',''),'Nguồn yêu cầu không hợp lệ.')
             require(self.headers.get('Content-Type','').split(';')[0]=='application/json','Yêu cầu JSON.')
             n=int(self.headers.get('Content-Length','0')); require(0<n<=32768,'Yêu cầu quá lớn.'); b=json.loads(self.rfile.read(n)); require(isinstance(b,dict))
             with LOCK:
-                d=load(); a=b.get('action'); u=self.user(d)
+                d=load(); sessions=d.setdefault('sessions',{}); a=b.get('action'); u=self.user(d)
                 if a=='login':
                     name=text(b.get('username'),64).lower(); p=text(b.get('password'),128); u=next((x for x in d['users'] if x['username'].lower()==name),None)
                     require(u and verify(p,u['passwordHash']),'Sai tài khoản hoặc mật khẩu.'); require(u['status']!='banned','Tài khoản đã khóa.')
-                    token=uid()+uid(); SESSIONS[token]=(u['id'],time.time()+43200); return self.send_json({'ok':True,'role':u['role']},cookie=f'gt_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200')
-                if a=='logout': SESSIONS.pop(self.token(),None); return self.send_json({'ok':True},cookie='gt_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
+                    token=uid()+uid(); sessions.pop(self.token(),None); sessions[token]=(u['id'],time.time()+43200); save(d); return self.send_json({'ok':True,'role':u['role']},cookie=f'gt_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200')
+                if a=='logout': sessions.pop(self.token(),None); save(d); return self.send_json({'ok':True},cookie='gt_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
                 require(u is not None,'Vui lòng đăng nhập.'); admin=u['role']=='admin'; s=d['settings']; result={}
                 if a=='password':
                     require(verify(text(b.get('old'),128),u['passwordHash']),'Mật khẩu cũ không đúng.'); p=text(b.get('new'),128); require(len(p)>=8,'Mật khẩu ít nhất 8 ký tự.'); u['passwordHash']=hashpw(p)
-                    for k,v in list(SESSIONS.items()):
-                        if v[0]==u['id'] and k!=self.token(): SESSIONS.pop(k,None)
+                    for k,v in list(sessions.items()):
+                        if v[0]==u['id'] and k!=self.token(): sessions.pop(k,None)
                 elif a=='demo_task':
                     require(not admin and u['status']=='approved' and not s['maintenanceMode'],'Nhiệm vụ đang không khả dụng.'); q=quota(d,self.client_address[0]); require(q['used']<2,'Đã hết hạn mức 24 giờ.'); t=dict(id=uid(),userId=u['id'],username=u['username'],createdAt=now(),completedAt=now(),ip=self.client_address[0],moneyStatus='pending',linkVisited=True,rewardAmount=rate(d,u['id'])['current'],demo=True); d['tasks'].insert(0,t); result['id']=t['id']
                 elif a=='withdraw':
@@ -135,8 +140,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                         v=find(d['users'],b.get('id')); require(v['role']=='member'); require(b.get('status') in ('approved','banned','pending')); v['status']=b['status']
                     elif a=='reset_password':
                         v=find(d['users'],b.get('id')); require(v['role']=='member'); p=text(b.get('password'),128); require(len(p)>=8,'Mật khẩu ít nhất 8 ký tự.'); v['passwordHash']=hashpw(p)
-                        for k,val in list(SESSIONS.items()):
-                            if val[0]==v['id']: SESSIONS.pop(k,None)
+                        for k,val in list(sessions.items()):
+                            if val[0]==v['id']: sessions.pop(k,None)
                     elif a=='task_status':
                         t=find(d['tasks'],b.get('id')); require(t['moneyStatus']=='pending' and t.get('linkVisited'),'Nhiệm vụ đã xử lý hoặc chưa hoàn tất.'); status=b.get('status'); require(status in ('approved','rejected')); t['moneyStatus']=status
                         if status=='approved': credit(d,find(d['users'],t['userId']),t['rewardAmount'],'task','Duyệt nhiệm vụ mẫu',t['id'])

@@ -1,12 +1,12 @@
 {
-  "cleanUrls": false,
-  "trailingSlash": false,
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": "public",
+  "functions": {"api/*.py": {"includeFiles": "{cloud.py,server.py}"}},
   "rewrites": [
-    { "source": "/api/db", "destination": "/api/db.js" },
-    { "source": "/get-key", "destination": "/index.html" },
-    { "source": "/key", "destination": "/key.html" },
-    { "source": "/admin", "destination": "/admin-dashboard.html" },
-    { "source": "/rut-tien-vip", "destination": "/rut-tien-vip.html" },
-    { "source": "/lich-su-nhiem-vu", "destination": "/lich-su-nhiem-vu.html" }
-  ]
+    {"source":"/admin","destination":"/admin-dashboard.html"},
+    {"source":"/get-key","destination":"/index.html"},
+    {"source":"/key","destination":"/key.html"}
+  ],
+  "headers": [{"source":"/(.*)","headers":[{"key":"X-Content-Type-Options","value":"nosniff"},{"key":"Referrer-Policy","value":"no-referrer"},{"key":"Content-Security-Policy","value":"default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}]}]
 }

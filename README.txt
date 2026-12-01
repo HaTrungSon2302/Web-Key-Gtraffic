@@ -1,33 +1,57 @@
-GTRAFFIC V7 — FULL UI/UX REDESIGN (BẢN THỬ NGHIỆM LOCAL)
+GTRAFFIC V7.2 – VERCEL + NEON (CHỈ THỬ NGHIỆM)
 
-1. CHẠY WEB
-Giải nén ZIP sang thư mục riêng. Mở CMD tại Gtraffic-V7, chạy:
-    python server.py
-Mở http://127.0.0.1:8080/ và http://127.0.0.1:8080/admin-dashboard.html
-Python 3.10+; không cần pip, Node, framework hoặc kết nối Internet để chạy web.
-Tài khoản mẫu (database mới):
-    Admin: admin / DemoAdmin123!
-    Member: uservip / DemoMember123!
-Đổi mật khẩu trong Hồ sơ ngay khi cần. Nếu đã có file data-v7.json thì mật khẩu hiện tại trong file đó được giữ lại. Có thể đặt biến môi trường GT_ADMIN_PASSWORD trước lần chạy đầu tiên để chọn mật khẩu Admin khác.
+Giữ giao diện và các tính năng V7.1. Sửa HTTP 404 do chưa có backend trên Vercel.
+Không kết nối TrafficSo1/Gtraffic thật, không nhận doanh thu, không chuyển tiền thật.
+Không nhập dữ liệu ngân hàng thật. Chỉ dùng dữ liệu thử nghiệm và người dùng được cấp quyền.
 
-2. TÍNH NĂNG
-- Nền sáng, sidebar trên PC, menu cố định dưới cùng trên điện thoại, nút quay lại, SVG icon nét, các trang dùng chung style.css. Có hỗ trợ giảm chuyển động.
-- Trang chủ có ví, thống kê, thẻ nhiệm vụ mẫu, hạn mức 2 lượt/24h và đồng hồ đếm ngược dựa trên thời gian server. IP là IP kết nối local (thường 127.0.0.1), không phải địa chỉ Internet đã xác minh.
-- Trung tâm thông báo: Admin đăng/xóa, member đánh dấu đọc (lưu theo tài khoản trên trình duyệt).
-- Lịch sử: tìm kiếm, lọc trạng thái, phân trang 10 dòng, lưu bộ lọc và trang. Admin lưu tab đang xem. Biểu đồ lưu lựa chọn 7/30 ngày; BXH lưu thời gian.
-- Biểu đồ thu nhập theo nhật ký ví (thưởng nhiệm vụ, top, cộng tiền thủ công; không tính hoàn tiền).
-- Hồ sơ/đổi mật khẩu, Admin tạo/khóa/kích hoạt/đặt lại mật khẩu. Không hiển thị mật khẩu member.
-- BXH riêng: hôm nay/hôm qua/7 ngày, Top 3, thứ hạng cá nhân. Thưởng Top riêng và lịch sử. Admin chỉ ghi thưởng mẫu hôm qua thủ công, chống ghi lại cùng hạng hoặc cùng thành viên trong ngày.
-- Rate 350đ mặc định; 300/500/800 lượt đã duyệt/ngày trong 3 ngày liên tiếp (UTC+7) -> 400/500/600đ. Giữ mốc nếu lịch sử và điều kiện còn phù hợp. Mức mới áp dụng khi tạo nhiệm vụ mới. Chỉnh được trong Admin.
-- Rút tiền mẫu: giữ số dư, Admin xác nhận hoặc từ chối hoàn lại. Nhật ký cộng/trừ số dư.
-- Bảo trì: trang riêng, Admin bật/tắt và sửa thông báo, chặn tạo nhiệm vụ mới. Hướng dẫn/điều khoản riêng.
-- Trạng thái server dựa trên API state thật; tự kiểm tra khi trang hiện mỗi 10 giây, có nút Làm mới. Admin và biểu mẫu rút tiền dùng làm mới thủ công để tránh mất nội dung đang nhập.
+A. DEPLOY VERCEL
+1. Giải nén. Upload NỘI DUNG thư mục Gtraffic-V7.2-Vercel vào root repo GitHub
+   (thấy public/, api/, cloud.py, server.py, requirements.txt, vercel.json).
+   Xóa các file frontend V7 cũ trùng chức năng khỏi root; không commit database.json,
+   data-v7.json, file .env, mật khẩu hoặc URL kết nối DB. Không upload cả ZIP lên GitHub.
+2. Vercel > Project > Settings > Build and Deployment:
+   - Framework Preset: Other; Root Directory: thư mục chứa vercel.json.
+   - Output Directory: public (theo vercel.json); bỏ override build command cũ.
+3. Vercel > Storage / Marketplace > Neon > tạo hoặc kết nối database PostgreSQL riêng
+   cho dự án. Chọn môi trường Production (và Preview nếu cần database thử riêng).
+   https://vercel.com/marketplace/neon
+4. Vercel > Project > Settings > Environment Variables:
+   DATABASE_URL = chuỗi kết nối PostgreSQL do Neon cấp (POSTGRES_URL cũng được).
+   GT_ADMIN_PASSWORD = mật khẩu admin MỚI tự đặt, ít nhất 12 ký tự, không dùng mật khẩu mẫu.
+   Không dán giá trị bí mật vào app.js hoặc GitHub. Nếu Neon đã thêm DATABASE_URL thì không thêm lại.
+5. Deployments > Redeploy. Cần redeploy sau khi thêm biến môi trường.
+6. Kiểm tra /api/health và /api/state: phải trả JSON, không phải 404.
+   /api/health chỉ báo OK nếu DB mở được và khởi tạo schema thành công.
+   /api/state chưa đăng nhập: ok=true và me=null. Không lộ dữ liệu riêng tư.
+7. Vào /admin-dashboard.html đăng nhập admin bằng mật khẩu đã đặt.
+   Tạo member bằng Admin; không tạo sẵn member/demo password trên cloud.
+   Sau lần khởi tạo đầu, thay GT_ADMIN_PASSWORD không tự đổi mật khẩu đã lưu.
 
-3. DỮ LIỆU VÀ GIỚI HẠN
-Đây là bản viết lại từ source đã cung cấp, giữ đường dẫn chính và các quy tắc UI. Không phải bản chạy thật có doanh thu. Tạo nhiệm vụ mẫu nội bộ, không có API TrafficSo1/Gtraffic, không tạo lượt traffic, không cấp key game thật, không chuyển khoản thật. Không nhập thông tin tài khoản ngân hàng thật. Không đổi IP để né hạn mức.
-Backend Python chỉ lắng nghe localhost. Có phân quyền server, mật khẩu PBKDF2 có salt, cookie HttpOnly, ghi file JSON nguyên tử và khóa khi giao dịch. Chưa được kiểm toán bảo mật hoặc kiểm thử tải; không deploy công khai, không dùng tiền thật. Vercel không được hỗ trợ trong bản này vì backend Python local là bắt buộc.
-API token cũ và database.json chứa dữ liệu riêng không được đưa vào ZIP. Hãy thu hồi token từng bị lộ. V7 tạo data-v7.json riêng; KHÔNG ghi đè hoặc tự chuyển dữ liệu từ database.json cũ. Hãy sao lưu database cũ; cần quy trình di trú riêng nếu muốn chuyển số dư/tài khoản/lịch sử. Không sao chép database cũ lên web công khai.
+Nếu API 503, kiểm tra DATABASE_URL, quyền tạo bảng của user DB, GT_ADMIN_PASSWORD,
+Runtime Logs và redeploy. Nếu 404, kiểm tra thư mục api/ có được commit và root/output
+đúng không. Tài liệu: https://vercel.com/docs/functions/runtimes/python
 
-4. KIỂM THỬ
-    python test_v7.py
-Script tạo server/database mẫu trong thư mục tạm (cổng mặc định 8097), không sửa dữ liệu đang sử dụng. Đã kiểm tra cú pháp Python, JavaScript và test API/rate: xác thực/phân quyền, hạn mức 2 lượt, không duyệt hai lần, rút/hoàn tiền, thông báo, đổi mật khẩu, bảo trì, nhật ký ví, cả ba mốc rate và ngày không liên tiếp. Môi trường Chromium chặn truy cập localhost (ERR_BLOCKED_BY_ADMINISTRATOR), chưa kiểm thử giao diện end-to-end hoặc xác nhận hiển thị thực tế trên điện thoại/Windows.
+B. CHẠY LOCAL (không cần Neon / thư viện ngoài)
+python server.py
+http://127.0.0.1:8080/
+Admin mẫu: admin / DemoAdmin123!
+Member mẫu: uservip / DemoMember123!
+Mật khẩu mẫu chỉ dùng local, không được dùng cho cloud.
+Dữ liệu local lưu data-v7.json, dữ liệu cloud lưu trong bảng gt_demo_state tại Neon.
+Không tự nhập/chuyển số dư, tài khoản, hay lịch sử cũ. Giữ bản sao dữ liệu cũ riêng.
+
+C. KIỂM THỬ
+python test_v7.py
+python test_cloud.py
+node --check public/app.js
+Đã chạy kiểm thử local và lớp HTTP adapter với kho dữ liệu giả lập. Chưa deploy Vercel
+thật và chưa kiểm thử với Neon thật; cần kiểm tra thực tế sau khi cấu hình các biến.
+
+D. GIỚI HẠN
+Bản demo lưu state trong một hàng JSONB, giao dịch PostgreSQL và khóa giúp tránh ghi
+đè giữa các function. Không phải schema sản xuất cho hệ thống tài chính quy mô lớn.
+Phiên đăng nhập lưu cùng DB, cookie Secure/HttpOnly/SameSite trên HTTPS. Giới hạn IP
+chỉ là hạn mức demo; không chứng minh lượt được nhà cung cấp xác nhận. Không dùng
+đổi IP để né hạn mức. Chưa có đối soát nhà cung cấp, chưa có cơ chế chuyển tiền thật,
+chưa có giới hạn đăng nhập sai ở backend hoặc audit độc lập, chưa kiểm thử tải lớn.
+Bảo vệ deployment bằng quyền truy cập phù hợp trước khi chia sẻ; không dùng tiền thật.
