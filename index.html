@@ -3,21 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Get Key Panel - Hệ Thống Nhận Key Game VIP</title>
+  <title>TrafficSo1 - Nhiệm Vụ Vượt Link Kiếm Tiền</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
-<body class="tizi-dark is-getkey-tab">
+<body class="tizi-dark is-getkey-tab home-dashboard-page">
   <main style="width: 100%; max-width: 1200px; margin: 0 auto;">
     <section id="tab-getkey" class="tizi-getkey-page">
       <div class="tizi-getkey-container">
-        <header class="page-header">
-          <h1>Get <span>Key Panel</span></h1>
-        </header>
-
-        <section class="shell key-shell" aria-label="Get Key Panel">
+        <section class="shell key-shell" aria-label="Nhiệm Vụ Vượt Link">
           <div class="form-side key-panel">
 
             <!-- THANH THÔNG TIN TÀI KHOẢN USER (Khi đã đăng nhập) -->
@@ -39,20 +35,27 @@
                     <a id="userCheckIpLink" href="https://checkip.com.vn/" target="_blank" rel="noopener" style="font-size:0.68rem;color:#54e4ff;text-decoration:underline;font-weight:700;">🔗 Xem trên checkip.com.vn</a>
                   </div>
                   <div style="margin-top:3px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <span id="userIpQuotaBadge" style="font-size:0.7rem;padding:1px 7px;border-radius:999px;background:rgba(16,185,129,0.16);color:#8ee7c7;border:1px solid rgba(142,231,199,0.4);font-weight:700;">0/2 lượt (Làm 2 lần mới đổi IP)</span>
+                    <span id="userIpQuotaBadge" style="font-size:0.7rem;padding:1px 7px;border-radius:999px;background:rgba(16,185,129,0.16);color:#8ee7c7;border:1px solid rgba(142,231,199,0.4);font-weight:700;">0/2 lượt (Giới hạn 2 lượt/IP)</span>
                     <span id="userOldIpWrap" style="font-size:0.7rem;color:#cbd5e1;" hidden>🕒 IP Cũ Đã Lưu: <code id="userOldIpText" style="color:#ffe699;font-weight:700;">—</code></span>
                   </div>
                 </div>
               </div>
-              <button type="button" id="btnLogoutUser" class="action" style="min-height:34px;padding:6px 12px;font-size:0.78rem;">
-                Đăng Xuất
-              </button>
+              <div class="member-wallet-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <a href="rut-tien-vip.html" class="action" style="min-height:40px;padding:8px 15px;font-size:0.85rem;background:#059669;color:#fff;border:1px solid #059669;font-weight:800;text-decoration:none;">
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M21 10h-6a2 2 0 0 0 0 4h6"/><path d="M15 12h.01"/></svg>
+                  Rút Tiền
+                </a>
+                <a href="lich-su-nhiem-vu.html" class="action" style="min-height:40px;padding:8px 12px;font-size:0.82rem;">Lịch Sử</a>
+                <a href="bang-xep-hang.html" class="action" data-rank-nav>BXH</a>
+                <a href="thuong-top.html" class="action" data-rank-nav>Thưởng Top</a>
+                <button type="button" id="btnLogoutUser" class="action" style="min-height:40px;padding:8px 12px;font-size:0.82rem;">Đăng Xuất</button>
+              </div>
             </div>
 
             <!-- MÀN HÌNH 1: CHỈ ĐĂNG NHẬP TÀI KHOẢN DO ADMIN CẤP (Đã xoá chức năng tự đăng ký) -->
             <div id="authPanelView">
               <h2 id="authTitle">Đăng Nhập Tài Khoản</h2>
-              <p class="key-subtitle" id="authSubtitle">Vui Lòng Sử Dụng Tài Khoản Do Admin Cấp Để Đăng Nhập &amp; Get Key.</p>
+              <p class="key-subtitle" id="authSubtitle">Vui Lòng Sử Dụng Tài Khoản Do Admin Cấp Để Đăng Nhập &amp; Vượt Link.</p>
 
               <form id="authForm">
                 <div class="form-group">
@@ -85,7 +88,7 @@
                   Tài Khoản Của Bạn Đang Chờ Admin Phê Duyệt!
                 </strong>
                 <p id="pendingMessageDesc" style="color:#ffe699;">
-                  Tài khoản vừa đăng ký cần được Admin duyệt kích hoạt trước khi có thể sử dụng chức năng Get Key. Vui lòng liên hệ Admin hoặc bấm kiểm tra lại bên dưới.
+                  Tài khoản vừa đăng ký cần được Admin duyệt kích hoạt trước khi có thể sử dụng chức năng Vượt Link. Vui lòng liên hệ Admin hoặc bấm kiểm tra lại bên dưới.
                 </p>
                 <button type="button" id="btnCheckApprovalNow" class="primary" style="margin-top:14px;min-height:44px;">
                   🔄 Kiểm Tra Trạng Thái Duyệt
@@ -98,7 +101,7 @@
               <div class="announcement-banner" style="margin-top:8px;padding:22px 18px;font-size:0.94rem;line-height:1.6;background:rgba(45,15,24,0.75);border:1.5px solid rgba(255,182,196,0.55);">
                 <div style="font-size:2.3rem;margin-bottom:8px;">🚧</div>
                 <strong style="font-size:1.15rem;color:#ffb6c4;display:block;margin-bottom:8px;">
-                  TẠM DỪNG GET KEY ĐỂ UPDATE WEB
+                  TẠM DỪNG VƯỢT LINK ĐỂ UPDATE WEB
                 </strong>
                 <p id="maintenanceMessageText" style="color:#ffe3af;font-weight:600;">
                   Hệ thống đang tạm dừng để Update Web. Vui lòng đợi Admin thông báo làm tiếp!
@@ -111,71 +114,163 @@
 
             <!-- MÀN HÌNH 3: FORM GET KEY (Chỉ mở khi User đã đăng nhập, được Admin duyệt và KHÔNG trong thời gian Update Web) -->
             <form id="getKeyForm" class="tab-view" hidden>
-              <h2 id="panelTitle">Get Key</h2>
-              <p class="key-subtitle" id="panelIntro">Hoàn Thành Các Bước Vượt Link Để Nhận Key &amp; Cộng Tiền Thưởng.</p>
-
-              <label class="get-label" for="gameSelect">
-                <span class="label-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M7 10h10a4 4 0 0 1 4 4 4 4 0 0 1-4 4H7a4 4 0 0 1-4-4 4 4 0 0 1 4-4Z"></path>
-                    <path d="M8 13v2"></path><path d="M7 14h2"></path>
-                    <circle cx="16.5" cy="13.5" r=".9" fill="currentColor" stroke="none"></circle>
-                    <circle cx="19" cy="15.5" r=".9" fill="currentColor" stroke="none"></circle>
-                  </svg>
-                </span>
-                Chọn Tựa Game Cần Nhận Key:
-              </label>
-
-              <!-- Dropdown chọn game chuẩn TiziMart + Hiển thị kèm ảnh logo HD của từng game -->
-              <div class="get-field has-custom-select" id="customSelectField">
-                <span class="field-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M7 10h10a4 4 0 0 1 4 4 4 4 0 0 1-4 4H7a4 4 0 0 1-4-4 4 4 0 0 1 4-4Z"></path>
-                    <path d="M8 13v2"></path><path d="M7 14h2"></path>
-                    <circle cx="16.5" cy="13.5" r=".9" fill="currentColor" stroke="none"></circle>
-                    <circle cx="19" cy="15.5" r=".9" fill="currentColor" stroke="none"></circle>
-                  </svg>
-                </span>
-                <select id="gameSelect" required>
-                  <option value="">-- Chọn Game --</option>
-                </select>
-                <button class="custom-select-trigger" id="customSelectTrigger" type="button" aria-haspopup="listbox" aria-expanded="false">
-                  <span class="trigger-game-content" id="triggerGameContent">-- Chọn Game --</span>
-                  <span class="trigger-chevron">▼</span>
-                </button>
-              </div>
-              <div class="custom-select-menu" id="customSelectMenu" role="listbox" hidden></div>
-
-              <!-- Thời Hạn Key & Thiết Bị -->
-              <div class="get-grid">
-                <div>
-                  <label class="get-label" for="durationOutput"><span class="label-icon" aria-hidden="true">◷</span> Thời Hạn Key:</label>
-                  <div class="get-field get-output-field"><span class="field-icon" aria-hidden="true">◷</span><output id="durationOutput">—</output></div>
+              <div class="mission-hero-card">
+                <div class="mission-hero-main">
+                  <div class="mission-brand-line">
+                    <span class="mission-brand-logo"><img src="https://trafficso1.com/_ipx/_/images/static/placeholder/logo-all.png" alt="TrafficSo1" style="display:inline-block;height:38px;width:auto;max-width:100%;object-fit:contain;vertical-align:middle" onerror="this.replaceWith(document.createTextNode('TrafficSo1'))"></span>
+                  </div>
+                  <h2 id="panelTitle">Nhiệm vụ vượt link</h2>
+                  <p class="mission-hero-desc" id="panelIntro">Mỗi IP tối đa 2 lượt trong 24 giờ. Chỉ nhiệm vụ được nhà cung cấp xác nhận mới được tính tiền.</p>
+                  <div class="mission-pill-row">
+                    <span class="mission-pill success" id="heroRatePill">350 đ/link</span>
+                    <span class="mission-pill neutral">Tối đa 2 lượt/IP/ngày</span>
+                    <span class="mission-pill info" id="heroTodayPill">Hôm nay 0 lượt</span>
+                  </div>
+                  <div class="mission-progress-wrap">
+                    <div class="mission-progress-meta">
+                      <span id="heroProgressTitle">Tiến độ lên rate: 0/300</span>
+                      <span id="heroProgressPercent">0%</span>
+                    </div>
+                    <div class="mission-progress-bar"><div id="heroProgressFill" class="mission-progress-fill" style="width:0%"></div></div>
+                  </div>
                 </div>
-                <div>
-                  <label class="get-label" for="deviceCount"><span class="label-icon" aria-hidden="true">▯</span> Thiết Bị:</label>
-                  <div class="get-field get-output-field"><span class="field-icon" aria-hidden="true">▯</span><output id="deviceCount">—</output></div>
+                <div class="mission-hero-action">
+                  <span class="hero-reward-badge" id="heroActionReward">+350 đ/link</span>
+                  <button class="mission-start-btn" id="getStart" type="submit" disabled>
+                    <span id="getButtonText">Bắt đầu vượt link (+350 đ)</span>
+                  </button>
+                  <p class="hero-action-note">Bấm để tạo nhiệm vụ. Tiền thưởng được ghi nhận sau khi Admin đối soát.</p>
                 </div>
               </div>
 
-              <!-- Quy trình vượt link -->
-              <div class="get-guide" id="guideBox">
-                <div class="get-guide-icon" aria-hidden="true">I</div>
-                <div>
-                  <strong id="guideTitle">Quy Trình Vượt Link:</strong>
-                  <ol id="guideSteps">
-                    <li>Chọn Game Và Nhấn Nút Get Key.</li>
-                    <li>Vượt Link Rút Gọn Để Nhận Key.</li>
-                    <li>Mỗi Key Chỉ Có Thể Lấy 1 Lần Và Token Có Hạn — Load Lại Web Là Hủy Token Phải Get Lại Từ Đầu.</li>
-                  </ol>
+              <p id="keyMessage" class="key-message" hidden style="margin:14px 0 0;"></p>
+
+              <div class="dashboard-stats-grid">
+                <div class="dashboard-stat-card">
+                  <span class="stat-label">Rate hiện tại</span>
+                  <strong class="stat-value" id="memberCurrentRateText">350 đ/link</strong>
+                  <small class="stat-note" id="memberRateTierText">Rate mặc định</small>
+                </div>
+                <div class="dashboard-stat-card">
+                  <span class="stat-label">Số lần vượt hôm nay</span>
+                  <strong class="stat-value" id="memberTodayCountText">0</strong>
+                  <small class="stat-note">Số lượt được duyệt trong ngày</small>
+                </div>
+                <div class="dashboard-stat-card">
+                  <span class="stat-label">Số dư khả dụng</span>
+                  <strong class="stat-value" id="memberWalletText">0 đ</strong>
+                  <small class="stat-note">Có thể rút về ngân hàng / ví</small>
+                  <a href="rut-tien-vip.html" class="action" style="margin-top:10px;min-height:36px;padding:6px 12px;background:#059669;color:#fff;border:1px solid #059669;font-size:0.82rem;text-decoration:none;font-weight:750;">Rút Tiền Ngay</a>
                 </div>
               </div>
 
-              <button class="primary get-start" id="getStart" type="submit" disabled>
-                <span id="getButtonText">Get Key</span>
-              </button>
+              <div class="mission-content-grid">
+                <div class="mission-main-column">
+                  <div class="dashboard-block mission-config-block">
+                    <div class="dashboard-block-head">
+                      <div>
+                        <h3>Cấu hình nhiệm vụ</h3>
+                        <p>Game mặc định đã được chọn; có thể thay đổi nếu cần.</p>
+                      </div>
+                    </div>
 
-              <p id="keyMessage" class="key-message" hidden></p>
+                    <label class="get-label" for="gameSelect">
+                      <span class="label-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M7 10h10a4 4 0 0 1 4 4 4 4 0 0 1-4 4H7a4 4 0 0 1-4-4 4 4 0 0 1 4-4Z"></path>
+                          <path d="M8 13v2"></path><path d="M7 14h2"></path>
+                          <circle cx="16.5" cy="13.5" r=".9" fill="currentColor" stroke="none"></circle>
+                          <circle cx="19" cy="15.5" r=".9" fill="currentColor" stroke="none"></circle>
+                        </svg>
+                      </span>
+                      Chọn tựa game cần nhận key:
+                    </label>
+
+                    <div class="get-field has-custom-select" id="customSelectField">
+                      <span class="field-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M7 10h10a4 4 0 0 1 4 4 4 4 0 0 1-4 4H7a4 4 0 0 1-4-4 4 4 0 0 1 4-4Z"></path>
+                          <path d="M8 13v2"></path><path d="M7 14h2"></path>
+                          <circle cx="16.5" cy="13.5" r=".9" fill="currentColor" stroke="none"></circle>
+                          <circle cx="19" cy="15.5" r=".9" fill="currentColor" stroke="none"></circle>
+                        </svg>
+                      </span>
+                      <select id="gameSelect" required>
+                        <option value="">-- Chọn Game --</option>
+                      </select>
+                      <button class="custom-select-trigger" id="customSelectTrigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="trigger-game-content" id="triggerGameContent">-- Chọn Game --</span>
+                        <span class="trigger-chevron">▼</span>
+                      </button>
+                    </div>
+                    <div class="custom-select-menu" id="customSelectMenu" role="listbox" hidden></div>
+
+                    <div class="get-grid compact-grid">
+                      <div>
+                        <label class="get-label" for="durationOutput"><span class="label-icon" aria-hidden="true">◷</span> Thời hạn key:</label>
+                        <div class="get-field get-output-field"><span class="field-icon" aria-hidden="true">◷</span><output id="durationOutput">—</output></div>
+                      </div>
+                      <div>
+                        <label class="get-label" for="deviceCount"><span class="label-icon" aria-hidden="true">▯</span> Thiết bị:</label>
+                        <div class="get-field get-output-field"><span class="field-icon" aria-hidden="true">▯</span><output id="deviceCount">—</output></div>
+                      </div>
+                    </div>
+
+                    <div class="get-guide" id="guideBox">
+                      <div class="get-guide-icon" aria-hidden="true">I</div>
+                      <div>
+                        <strong id="guideTitle">Quy trình vượt link:</strong>
+                        <ol id="guideSteps">
+                          <li>Chọn game và bấm nút Bắt đầu vượt link.</li>
+                          <li>Mỗi IP chỉ được làm tối đa 2 lượt trong ngày.</li>
+                          <li>Khi hết lượt, chờ hạn mức được làm mới theo quy định.</li>
+                          <li>Admin đối soát nhiệm vụ trước khi ghi nhận tiền thưởng.</li>
+                        </ol>
+                      </div>
+                    </div>
+
+                  </div>
+
+                  <div class="dashboard-block">
+                    <div class="dashboard-block-head">
+                      <div>
+                        <h3>Quy định tăng rate nhiệm vụ</h3>
+                        <p>Hoàn thành đủ số link/ngày và duy trì liên tục 3 ngày để được nâng rate.</p>
+                      </div>
+                    </div>
+                    <div class="rate-rule-list" id="rateRuleList"></div>
+                    <div class="dashboard-inline-note" id="rateUpgradeHint">Chưa đủ điều kiện tăng rate. Hãy duy trì nhiệm vụ đều mỗi ngày.</div>
+                  </div>
+                </div>
+
+                <aside class="mission-side-column">
+                  <div class="dashboard-block utility-panel">
+                    <div class="dashboard-block-head">
+                      <div>
+                        <h3>Tiện ích tài khoản</h3>
+                        <p>Mở từng mục để xem thông tin chi tiết.</p>
+                      </div>
+                    </div>
+                    <div class="utility-link-list">
+                      <a class="utility-link-card" href="rut-tien-vip.html">
+                        <strong>Rút tiền</strong>
+                        <span>Gửi yêu cầu rút số dư hiện có</span>
+                      </a>
+                      <a class="utility-link-card" href="bang-xep-hang.html" data-rank-nav>
+                        <strong>Bảng xếp hạng</strong><span>Xem số lần vượt đã được duyệt hôm nay</span>
+                      </a>
+                      <a class="utility-link-card" href="thuong-top.html" data-rank-nav>
+                        <strong>Thưởng Top</strong><span>Xem mức thưởng và vị trí hiện tại</span>
+                      </a>
+                      <a class="utility-link-card" href="lich-su-nhiem-vu.html">
+                        <strong>Lịch sử nhiệm vụ</strong>
+                        <span>Xem các lượt vượt link đã được duyệt</span>
+                      </a>
+                    </div>
+                  </div>
+
+                </aside>
+              </div>
             </form>
           </div>
         </section>
@@ -209,7 +304,7 @@
             </div>
 
             <p class="token-warning">
-              ⚠ Lưu Ý: Bấm Nút Bên Dưới Để Mở Link Vượt Ở <b>Tab Mới</b>. Vượt Xong, Hệ Thống Sẽ Tự Mở Trang Nhận Key Riêng Ở Tab Mới Đó!
+              Mở nhiệm vụ và làm theo hướng dẫn của nhà cung cấp. Tiền thưởng chờ đối soát.
             </p>
 
             <div class="token-actions">
@@ -231,7 +326,7 @@
   <script src="app.js"></script>
   <script>
     let authMode = 'login'; // 'login' | 'register'
-    let selectedGameIndex = -1;
+    let selectedGameIndex = 0;
     let countdownTimer = null;
     let remainSeconds = APP_CONFIG.tokenTtl || 600;
 
@@ -250,6 +345,78 @@
     const deviceCount = document.getElementById('deviceCount');
     const getStartBtn = document.getElementById('getStart');
     const keyMessage = document.getElementById('keyMessage');
+
+    const heroRatePill = document.getElementById('heroRatePill');
+    const heroTodayPill = document.getElementById('heroTodayPill');
+    const heroActionReward = document.getElementById('heroActionReward');
+    const heroProgressTitle = document.getElementById('heroProgressTitle');
+    const heroProgressPercent = document.getElementById('heroProgressPercent');
+    const heroProgressFill = document.getElementById('heroProgressFill');
+    const memberCurrentRateText = document.getElementById('memberCurrentRateText');
+    const memberRateTierText = document.getElementById('memberRateTierText');
+    const memberTodayCountText = document.getElementById('memberTodayCountText');
+    const memberWalletText = document.getElementById('memberWalletText');
+    const rateRuleList = document.getElementById('rateRuleList');
+    const rateUpgradeHint = document.getElementById('rateUpgradeHint');
+
+
+    function renderMemberDashboard() {
+      const user = getCurrentUser();
+      if (!user) return;
+
+      const rateInfo = getUserRateTierInfo(user);
+      const ipStatus = getIpUsageStatus(currentFastIp);
+      const settings = getSystemSettings();
+      const targetRule = rateInfo.nextTier || rateInfo.currentTier || rateInfo.rules[0] || { minLinksPerDay: 2, rewardRate: rateInfo.currentRate };
+      const progressPercent = rateInfo.nextTier ? Math.max(0, Math.min(100, Math.round((rateInfo.todayCount / Math.max(1, targetRule.minLinksPerDay)) * 100))) : 100;
+
+      if (heroRatePill) heroRatePill.textContent = `${formatVND(rateInfo.currentRate).replace(/\s/g, ' ')} / link`;
+      if (heroTodayPill) heroTodayPill.textContent = `IP hiện tại ${Math.min(ipStatus.usedCount, 2)}/2 lượt • Hôm nay ${rateInfo.todayCount} link`;
+      if (!getStartBtn.disabled) document.getElementById('getButtonText').textContent = `Bắt đầu vượt link (+${formatVND(rateInfo.currentRate)})`;
+      if (heroActionReward) heroActionReward.textContent = `+${formatVND(rateInfo.currentRate).replace(/\s/g, ' ')}/link`;
+      if (heroProgressTitle) heroProgressTitle.textContent = rateInfo.nextTier
+        ? `Tiến độ lên rate ${formatVND(rateInfo.nextTier.rewardRate).replace(/\s/g, ' ')}: ${rateInfo.todayCount}/${rateInfo.nextTier.minLinksPerDay}`
+        : `Bạn đang ở rate cao nhất: ${formatVND(rateInfo.currentRate).replace(/\s/g, ' ')} / link`;
+      if (heroProgressPercent) heroProgressPercent.textContent = `${progressPercent}%`;
+      if (heroProgressFill) heroProgressFill.style.width = `${progressPercent}%`;
+
+      if (memberCurrentRateText) memberCurrentRateText.textContent = `${formatVND(rateInfo.currentRate)} / link`;
+      if (memberRateTierText) memberRateTierText.textContent = rateInfo.currentTier
+        ? `Đã đạt mốc ${rateInfo.currentTier.minLinksPerDay} link/ngày x ${rateInfo.currentTier.maintainDays} ngày`
+        : `Rate gốc hệ thống: ${formatVND(rateInfo.baseRate)} / link`;
+      if (memberTodayCountText) memberTodayCountText.textContent = String(rateInfo.todayCount || 0);
+      if (memberWalletText) memberWalletText.textContent = formatVND(user.balance || 0);
+
+      if (rateRuleList) {
+        rateRuleList.innerHTML = '';
+        const recentCounts = rateInfo.recent3Days || [];
+        rateInfo.rules.forEach(rule => {
+          const qualified = rule.qualified;
+          const div = document.createElement('div');
+          div.className = `rate-rule-item${qualified ? ' is-qualified' : ''}`;
+          div.innerHTML = `
+            <div>
+              <strong>${formatVND(rule.rewardRate)} / link</strong>
+              <p>${rule.minLinksPerDay} link/ngày duy trì ${rule.maintainDays} ngày</p>
+            </div>
+            <span class="rate-rule-badge">${qualified ? 'Đã đạt' : `${rule.activeStreak}/3 ngày`}</span>
+          `;
+          rateRuleList.appendChild(div);
+        });
+      }
+
+      if (rateUpgradeHint) {
+        if (rateInfo.nextTier) {
+          rateUpgradeHint.textContent = `Mốc kế tiếp: ${rateInfo.nextTier.minLinksPerDay} link/ngày trong ${rateInfo.nextTier.maintainDays} ngày để lên ${formatVND(rateInfo.nextTier.rewardRate)} / link.`;
+        } else {
+          rateUpgradeHint.textContent = 'Bạn đã đạt mức rate cao nhất. Hãy giữ phong độ để giữ top mỗi ngày.';
+        }
+      }
+
+      document.querySelectorAll('[data-rank-nav]').forEach(link => {
+        link.hidden = getSystemSettings().leaderboardEnabled === false;
+      });
+    }
 
     function escapeHtml(str) {
       return String(str || '')
@@ -279,6 +446,7 @@
       document.getElementById('userDisplayName').textContent = user.username;
       document.getElementById('userBalanceText').textContent = formatVND(user.balance);
       renderFastIpStatus();
+      renderMemberDashboard();
 
       const badge = document.getElementById('userStatusBadge');
       if (user.status === 'approved') {
@@ -290,7 +458,7 @@
         authPanelView.hidden = true;
         pendingApprovalView.hidden = true;
 
-        // Nếu Admin đang bật Chặn User để Update Web -> Ẩn ngay form Get Key + Đóng Popup đang mở và hiện màn hình Update Web!
+        // Nếu Admin đang bật Chặn User để Update Web -> Ẩn ngay form Vượt Link + Đóng Popup đang mở và hiện màn hình Update Web!
         if (settings.maintenanceMode) {
           document.getElementById('maintenanceMessageText').textContent =
             settings.maintenanceMessage || 'Hệ thống đang tạm dừng để Update Web. Vui lòng đợi Admin thông báo làm tiếp!';
@@ -312,7 +480,7 @@
         pendingApprovalView.hidden = false;
         maintenanceLockView.hidden = true;
         getKeyForm.hidden = true;
-        document.getElementById('pendingMessageDesc').textContent = 'Tài khoản của bạn đã bị Admin tạm khoá quyền Get Key.';
+        document.getElementById('pendingMessageDesc').textContent = 'Tài khoản của bạn đã bị Admin tạm khoá quyền Vượt Link.';
       } else {
         badge.textContent = '⏳ Chờ Admin Duyệt';
         badge.style.background = 'rgba(255,196,38,0.2)';
@@ -323,7 +491,7 @@
         pendingApprovalView.hidden = false;
         maintenanceLockView.hidden = true;
         getKeyForm.hidden = true;
-        document.getElementById('pendingMessageDesc').textContent = 'Tài khoản vừa đăng ký cần được Admin duyệt kích hoạt trước khi có thể sử dụng chức năng Get Key.';
+        document.getElementById('pendingMessageDesc').textContent = 'Tài khoản vừa đăng ký cần được Admin duyệt kích hoạt trước khi có thể sử dụng chức năng Vượt Link.';
       }
     }
 
@@ -368,7 +536,7 @@
       syncAuthView();
       const user = getCurrentUser();
       if (user && user.status === 'approved') {
-        showToast('Tài khoản đã được Admin duyệt! Bạn có thể Get Key ngay.');
+        showToast('Tài khoản đã được Admin duyệt! Bạn có thể Vượt Link ngay.');
       } else {
         showToast('Tài khoản vẫn đang chờ Admin duyệt!', 'error');
       }
@@ -404,7 +572,7 @@
         btn.setAttribute('role', 'option');
         btn.innerHTML = `
           <span class="option-left">
-            <img class="option-game-icon" src="${g.icon}?v=hd" alt="${escapeHtml(g.name)}">
+            <img class="option-game-icon" src="${g.icon}?v=hd" alt="${escapeHtml(g.name)}" onerror="this.onerror=null;this.src='${gameIconFallbackUri(g.name)}'">
             <span>${escapeHtml(g.name)}</span>
           </span>
           <span class="option-meta-badge">${formatDurationText(g.hours)}</span>
@@ -433,13 +601,14 @@
         getStartBtn.disabled = true;
       } else {
         triggerGameContent.innerHTML = `
-          <img class="trigger-game-icon" src="${game.icon}?v=hd" alt="${escapeHtml(game.name)}">
+          <img class="trigger-game-icon" src="${game.icon}?v=hd" alt="${escapeHtml(game.name)}" onerror="this.onerror=null;this.src='${gameIconFallbackUri(game.name)}'">
           <span>${escapeHtml(game.name)}</span>
         `;
         durationOutput.textContent = formatDurationText(game.hours || 24);
         deviceCount.textContent = `${game.devices || 1} Máy`;
         getStartBtn.disabled = false;
       }
+      renderMemberDashboard();
     }
 
     function toggleCustomDropdown() {
@@ -486,7 +655,7 @@
       const oldIpEl = document.getElementById('userOldIpText');
       if (!ipEl || !badgeEl) return;
 
-      ipEl.textContent = currentFastIp || 'Đang lấy IP...';
+      ipEl.textContent = currentFastIp || (APP_CONFIG.apiToken ? 'Đang lấy IP...' : 'Chưa kết nối');
       if (linkEl) {
         linkEl.href = currentFastIp
           ? `https://checkip.com.vn/locator?host=${encodeURIComponent(currentFastIp)}`
@@ -516,19 +685,20 @@
       }
 
       const st = getIpUsageStatus(currentFastIp);
+      if (!currentFastIp) { badgeEl.textContent='Chưa xác minh IP • tối đa 2 lượt/24h'; if(ispEl) ispEl.textContent='Chưa kết nối nhà cung cấp'; return; }
 
       if (st.usedCount === 0 && !st.isOldIp) {
-        badgeEl.textContent = `✔ 0/${st.maxPerIp} lượt (IP mới hợp lệ — Làm đủ 2 lần mới đổi IP)`;
+        badgeEl.textContent = `✔ 0/${st.maxPerIp} lượt (Còn lượt khả dụng)`;
         badgeEl.style.background = 'rgba(16,185,129,0.16)';
         badgeEl.style.color = '#8ee7c7';
         badgeEl.style.borderColor = 'rgba(142,231,199,0.4)';
       } else if (st.usedCount === 1 && !st.isOldIp) {
-        badgeEl.textContent = `⚡ 1/${st.maxPerIp} lượt (Còn 1 lượt nữa trên IP này — Chưa cần đổi IP!)`;
+        badgeEl.textContent = `⚡ 1/${st.maxPerIp} lượt (Còn 1 lượt trên IP này)`;
         badgeEl.style.background = 'rgba(37,99,235,0.25)';
         badgeEl.style.color = '#54e4ff';
         badgeEl.style.borderColor = 'rgba(84,228,255,0.5)';
       } else {
-        badgeEl.textContent = `❌ 2/${st.maxPerIp} lượt (Phát hiện IP Cũ Đã Dùng — Hãy đổi sang IP 4G mới để làm tiếp!)`;
+        badgeEl.textContent = `❌ 2/${st.maxPerIp} lượt (Đã hết lượt trên IP này)`;
         badgeEl.style.background = 'rgba(244,63,94,0.2)';
         badgeEl.style.color = '#ffb6c4';
         badgeEl.style.borderColor = 'rgba(255,182,196,0.5)';
@@ -536,6 +706,7 @@
     }
 
     async function pollFastIpSilent(forceFresh = false) {
+      if (!APP_CONFIG.apiToken) return;
       if (__checkingIpLock && !forceFresh) return;
       __checkingIpLock = true;
       const oldIp = currentFastIp;
@@ -551,6 +722,7 @@
         if (oldIp && currentFastIp && oldIp !== currentFastIp) {
           keyMessage.hidden = true;
         }
+        renderMemberDashboard();
       } catch (e) {} finally {
         __checkingIpLock = false;
       }
@@ -565,8 +737,7 @@
       });
     }
 
-    pollFastIpSilent(true);
-    setInterval(() => pollFastIpSilent(false), 1000);
+    if (APP_CONFIG.apiToken) { pollFastIpSilent(true); setInterval(() => pollFastIpSilent(false), 15000); }
     window.addEventListener('focus', () => pollFastIpSilent(true));
     window.addEventListener('pageshow', () => pollFastIpSilent(true));
     window.addEventListener('online', () => pollFastIpSilent(true));
@@ -581,7 +752,7 @@
       try { sessionStorage.removeItem(IP_CACHE_KEY); } catch (e) {}
     });
 
-    // Bấm Get Key -> Kiểm tra nếu Admin đang bật Chặn Update Web thì dừng ngay, sau đó mới kiểm tra 2 lần/IP
+    // Bấm Vượt Link -> Kiểm tra nếu Admin đang bật Chặn Update Web thì dừng ngay, sau đó mới kiểm tra 2 lần/IP
     getKeyForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const settingsNow = getSystemSettings();
@@ -602,9 +773,10 @@
       if (!game) return;
 
       keyMessage.hidden = true;
+      if (!APP_CONFIG.apiToken) { keyMessage.hidden=false; keyMessage.textContent='Bản thử nghiệm: chưa cấu hình nhà cung cấp nhiệm vụ được phép sử dụng.'; return; }
 
       // Nếu IP chưa có hoặc đang báo 2/2 (IP cũ), ép quét lại 6 cổng IP mới ngay lập tức (forceFresh = true) phòng trường hợp User vừa đổi IP trên checkip.com.vn xong bấm luôn
-      if (!currentFastIp || !isValidIPv4Numeric(currentFastIp) || !getIpUsageStatus(currentFastIp).allowed) {
+      if (!currentFastIp || !isValidIPv4Numeric(currentFastIp)) {
         const freshIp = await fetchCurrentLinkIp(true);
         if (freshIp && isValidIPv4Numeric(freshIp)) {
           currentFastIp = freshIp;
@@ -615,7 +787,7 @@
       if (!currentFastIp || !isValidIPv4Numeric(currentFastIp)) {
         keyMessage.hidden = false;
         keyMessage.style.color = '#ffb6c4';
-        keyMessage.innerHTML = '❌ <strong>Không xác định được địa chỉ IPv4!</strong> Vui lòng tắt AdBlock/Proxy ẩn IP và kiểm tra lại kết nối mạng trước khi Get Key.';
+        keyMessage.innerHTML = '❌ <strong>Không xác định được địa chỉ IPv4!</strong> Vui lòng tắt AdBlock/Proxy ẩn IP và kiểm tra lại kết nối mạng trước khi Vượt Link.';
         showToast('Không lấy được địa chỉ IPv4 hợp lệ!', 'error');
         return;
       }
@@ -624,8 +796,8 @@
       if (!ipSt.allowed) {
         keyMessage.hidden = false;
         keyMessage.style.color = '#ffb6c4';
-        keyMessage.innerHTML = `❌ <strong>Phát hiện IP Cũ Đã Dùng 2/${ipSt.maxPerIp} (<code>${escapeHtml(currentFastIp)}</code>)!</strong> Vui lòng bật/tắt chế độ máy bay để đổi sang IP 4G mới rồi làm tiếp 2 lần nữa.`;
-        showToast(`Phát hiện IP Cũ (${currentFastIp}) đã khoá 2/2 — Hãy đổi IP mới!`, 'error');
+        keyMessage.innerHTML = `❌ <strong>Phát hiện IP Cũ Đã Dùng 2/${ipSt.maxPerIp} (<code>${escapeHtml(currentFastIp)}</code>)!</strong> Vui lòng chờ hạn mức được làm mới.`;
+        showToast(`Phát hiện IP Cũ (${currentFastIp}) đã khoá 2/2 — Đã hết lượt!`, 'error');
         return;
       }
 
@@ -646,10 +818,10 @@
       }
       if (checkIpMeta && checkIpMeta.ipMismatch) {
         getStartBtn.disabled = false;
-        document.getElementById('getButtonText').textContent = 'Get Key';
+        document.getElementById('getButtonText').textContent = `Bắt đầu vượt link (+${formatVND(getUserRateTierInfo(user).currentRate)})`;
         keyMessage.hidden = false;
         keyMessage.style.color = '#ffb6c4';
-        keyMessage.innerHTML = `❌ <strong>Đối chiếu checkip.com.vn phát hiện lệch IP kết nối (${escapeHtml(checkIpMeta.clientIpv4)} ≠ ${escapeHtml(checkIpMeta.edgeIpv4)})!</strong> Vui lòng tắt VPN/Proxy fake IP trước khi Get Key.`;
+        keyMessage.innerHTML = `❌ <strong>Đối chiếu checkip.com.vn phát hiện lệch IP kết nối (${escapeHtml(checkIpMeta.clientIpv4)} ≠ ${escapeHtml(checkIpMeta.edgeIpv4)})!</strong> Vui lòng tắt VPN/Proxy fake IP trước khi Vượt Link.`;
         showToast('Phát hiện lệch IP đối chiếu trên checkip.com.vn!', 'error');
         return;
       }
@@ -659,12 +831,12 @@
       const apiLink = await createTrafficSo1ProtectedShortLink(finalDestUrl);
 
       getStartBtn.disabled = false;
-      document.getElementById('getButtonText').textContent = 'Get Key';
+      document.getElementById('getButtonText').textContent = `Bắt đầu vượt link (+${formatVND(getUserRateTierInfo(user).currentRate)})`;
 
       if (!apiLink.ok || !apiLink.shortId) {
         keyMessage.hidden = false;
         keyMessage.style.color = '#ffb6c4';
-        keyMessage.innerHTML = '❌ <strong>Không kết nối được máy chủ TrafficSo1 để tạo mã link bảo mật!</strong> Vui lòng tắt chặn quảng cáo hoặc thử lại sau vài giây.';
+        keyMessage.textContent = apiLink.message || 'Chưa kết nối được nhà cung cấp nhiệm vụ.';
         showToast('Không tạo được mã link TrafficSo1, vui lòng thử lại!', 'error');
         return;
       }
@@ -711,7 +883,7 @@
         remainSeconds--;
         if (remainSeconds <= 0) {
           clearInterval(countdownTimer);
-          cancelTokenSession('Phiên Token Đã Hết Hạn. Vui Lòng Chọn Lại Game Và Get Key Mới.', true);
+          cancelTokenSession('Phiên Token Đã Hết Hạn. Vui Lòng Bắt Đầu Nhiệm Vụ Mới.', true);
           return;
         }
         renderTime();
@@ -727,11 +899,11 @@
     }
 
     document.getElementById('btnCloseGetKeyPopup').addEventListener('click', () => {
-      cancelTokenSession('Đã Hủy Phiên Token. Bạn Có Thể Chọn Lại Game Và Get Key Mới.');
+      cancelTokenSession('Đã Hủy Phiên Token. Bạn Có Thể Bắt Đầu Nhiệm Vụ Mới.');
     });
 
     document.getElementById('btnCancelToken').addEventListener('click', () => {
-      cancelTokenSession('Đã Hủy Phiên Token. Bạn Có Thể Chọn Lại Game Và Get Key Mới.');
+      cancelTokenSession('Đã Hủy Phiên Token. Bạn Có Thể Bắt Đầu Nhiệm Vụ Mới.');
     });
 
     renderGameSelector();

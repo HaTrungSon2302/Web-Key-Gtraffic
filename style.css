@@ -908,3 +908,566 @@ body {
   box-shadow: 0 4px 14px rgba(4, 181, 207, 0.28);
 }
 
+
+/* ===== Dashboard nhiệm vụ vượt link kiểu Gtraffic ===== */
+.home-dashboard-page #tab-getkey .tizi-getkey-container {
+  width: min(100%, 1120px);
+}
+
+.home-dashboard-page #tab-getkey .key-shell {
+  width: 100%;
+}
+
+.home-dashboard-page .dashboard-subtitle {
+  max-width: 720px;
+  margin: -4px auto 0;
+  color: #c7d2e5;
+  text-align: center;
+  font-size: 0.96rem;
+}
+
+.home-dashboard-page #tab-getkey .key-panel {
+  background: rgba(13, 22, 39, 0.84);
+}
+
+.mission-hero-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(290px, 0.8fr);
+  gap: 22px;
+  padding: 22px;
+  border-radius: 22px;
+  border: 1px solid rgba(220, 232, 248, 0.26);
+  background: rgba(255, 255, 255, 0.04);
+  margin-bottom: 18px;
+}
+
+.mission-brand-line {
+  margin-bottom: 8px;
+}
+
+.mission-brand-logo {
+  display: inline-flex;
+  align-items: center;
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: #60a5fa;
+}
+
+.mission-brand-logo span {
+  color: #94a3b8;
+  font-size: 1.1rem;
+  margin-left: 2px;
+}
+
+.mission-hero-desc {
+  color: #cbd5e1;
+  font-size: 0.94rem;
+  margin-top: 6px;
+}
+
+.mission-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.mission-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  border: 1px solid rgba(220, 232, 248, 0.22);
+  background: rgba(15, 23, 42, 0.82);
+  color: #e2e8f0;
+}
+
+.mission-pill.success {
+  color: #059669;
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.mission-pill.info {
+  color: #60a5fa;
+  background: rgba(37, 99, 235, 0.12);
+  border-color: rgba(96, 165, 250, 0.35);
+}
+
+.mission-pill.neutral {
+  color: #dbe5f6;
+}
+
+.mission-progress-wrap {
+  margin-top: 16px;
+}
+
+.mission-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  color: #d5e0ec;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.mission-progress-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+
+.mission-progress-fill {
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #22c55e, #10b981);
+  border-radius: inherit;
+  transition: width 0.25s ease;
+}
+
+.mission-hero-action {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  padding: 8px 0;
+}
+
+.hero-reward-badge {
+  align-self: flex-start;
+  padding: 8px 16px;
+  border-radius: 999px;
+  color: #059669;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  font-weight: 800;
+}
+
+.mission-start-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(110deg, #059669, #16a34a);
+  color: #fff;
+  font: inherit;
+  font-size: 1.02rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: filter 0.2s ease, transform 0.2s ease;
+}
+
+.mission-start-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.mission-start-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.hero-action-note {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 0.84rem;
+  text-align: center;
+}
+
+.dashboard-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.dashboard-stat-card,
+.dashboard-block {
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(220, 232, 248, 0.18);
+  background: rgba(8, 15, 28, 0.68);
+}
+
+.dashboard-stat-card .stat-label {
+  display: block;
+  color: #94a3b8;
+  font-size: 0.8rem;
+  margin-bottom: 6px;
+}
+
+.dashboard-stat-card .stat-value {
+  display: block;
+  color: #f8fbff;
+  font-size: 1.45rem;
+  font-weight: 800;
+}
+
+.dashboard-stat-card .stat-note {
+  display: block;
+  margin-top: 4px;
+  color: #a5b4cc;
+  font-size: 0.79rem;
+}
+
+.mission-content-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.9fr);
+  gap: 16px;
+}
+
+.mission-main-column,
+.mission-side-column {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.dashboard-block-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.dashboard-block-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.dashboard-block-head p {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  color: #94a3b8;
+}
+
+.compact-grid {
+  margin-top: 14px !important;
+}
+
+.rate-rule-list,
+.rank-list,
+.top-reward-list,
+.utility-link-list {
+  display: grid;
+  gap: 10px;
+}
+
+.rate-rule-item,
+.rank-item,
+.top-reward-item,
+.utility-link-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(220, 232, 248, 0.14);
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.utility-link-card {
+  text-decoration: none;
+  color: inherit;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.utility-link-card strong,
+.rate-rule-item strong,
+.rank-item strong,
+.top-reward-item strong {
+  color: #fff;
+  font-size: 0.92rem;
+}
+
+.utility-link-card span,
+.rate-rule-item p,
+.rank-item span,
+.top-reward-item p {
+  margin: 0;
+  color: #9fb0c9;
+  font-size: 0.78rem;
+}
+
+.rate-rule-item.is-qualified {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.1);
+}
+
+.rate-rule-badge {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.18);
+  color: #bfdbfe;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.dashboard-inline-note,
+.empty-mini-state {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(59, 130, 246, 0.1);
+  border: 1px solid rgba(96, 165, 250, 0.18);
+  color: #cbd5e1;
+  font-size: 0.8rem;
+}
+
+.rank-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rank-index {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #1d4ed8, #06b6d4);
+  color: #fff;
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.rank-right,
+.top-reward-item span {
+  color: #8ee7c7;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+@media (max-width: 920px) {
+  .mission-hero-card,
+  .mission-content-grid,
+  .dashboard-stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .mission-hero-card,
+  .dashboard-stat-card,
+  .dashboard-block {
+    padding: 16px;
+  }
+
+  .mission-brand-logo {
+    font-size: 1.55rem;
+  }
+
+  .mission-pill-row {
+    gap: 8px;
+  }
+}
+
+/* Light dashboard – shared by all pages */
+:root {--gk-text:#17243a;--gk-muted:#526681;--gk-stroke:#dce5ef;--gk-cyan:#1874e8;--gk-success:#07875e;--gk-danger:#bd314c;}
+body.home-dashboard-page,body.light-subpage {background:#f3f6fa;color:#17243a;padding:24px 16px 40px;}
+[hidden] {display:none!important;}
+#tab-getkey h1 {color:#12233d;text-shadow:none;letter-spacing:-.04em;}
+#tab-getkey h1 span {color:#1874e8;}
+#tab-getkey .key-panel, .home-dashboard-page #tab-getkey .key-panel {background:#fff;border:1px solid #dbe4ef;box-shadow:0 4px 16px #24476b0a;backdrop-filter:none;}
+.home-dashboard-page #tab-getkey .key-panel:has(#getKeyForm:not([hidden])) {background:transparent;border:0;box-shadow:none;padding:0;}
+.home-dashboard-page #tab-getkey .key-panel:has(#getKeyForm[hidden]) {max-width:540px;margin:auto;}
+#tab-getkey .key-panel h2 {color:#142640;text-shadow:none;}
+#tab-getkey .key-subtitle,#tab-getkey .get-label {color:#526681;text-shadow:none;}
+#tab-getkey .get-label .label-icon,#tab-getkey .get-field .field-icon {color:#59708a;}
+#tab-getkey .get-field {background:#f8fafc;border:1px solid #dbe4ef;}
+#tab-getkey .get-field input,#tab-getkey .get-field select,#tab-getkey .custom-select-trigger,#tab-getkey .get-field output {color:#17243a;}
+#tab-getkey .get-field input::placeholder {color:#8291a7;}
+#tab-getkey .get-field.is-open {border-color:#a8bfdc;}
+#tab-getkey .custom-select-menu {background:white;border-color:#dbe4ef;box-shadow:0 8px 24px #17243a12;}
+#tab-getkey .custom-select-option {background:#f7f9fc;color:#17243a;border-color:#e4ebf3;}
+#tab-getkey .custom-select-option:hover,#tab-getkey .custom-select-option:focus-visible {background:#eef5ff;color:#173b71;border-color:#c9dafa;}
+#tab-getkey .custom-select-option.is-selected {background:#e7f0ff;color:#175bc3;border-color:#c5d8fc;}
+.option-meta-badge {background:#e8edf5;color:#4f6581;}
+#tab-getkey .get-guide {background:#f4f8ff;border-color:#dce8f8;color:#4a627d;text-shadow:none;}
+#tab-getkey .get-guide strong {color:#203c61;}
+#tab-getkey .primary {background:#07946a;color:#fff;text-shadow:none;}
+#tab-getkey .action {background:#f7f9fc;border-color:#dbe4ef;color:#344d6a;}
+#tab-getkey .action:hover {background:#edf3fa;}
+#tab-getkey .announcement-banner {background:#fff9e9;border-color:#f4d79a;color:#865a11;}
+#tab-getkey .announcement-banner strong,#tab-getkey .announcement-banner p {color:#865a11!important;}
+.form-input {background:#f8fafc;border-color:#dbe4ef;color:#17243a;}
+.form-group label {color:#526681;}
+#tab-getkey .form-input:focus {border-color:#92b4eb;outline:2px solid #e7f0ff;}
+.home-dashboard-page .dashboard-subtitle {color:#61768e;}
+.home-dashboard-page #userInfoBar {background:#fff!important;border:1px solid #dbe4ef!important;box-shadow:0 2px 8px #24476b0a;}
+#userDisplayName {color:#17243a!important;} #userBalanceText,#userIpText {color:#175b9d!important;}
+#userIpQuotaBadge,#userStatusBadge {color:#057a54!important;background:#e9fbf3!important;border-color:#b6e9d2!important;}
+#userIpIspBadge {color:#356189!important;background:#eaf4ff!important;border-color:#c8dff7!important;}
+#userCheckIpLink {color:#1768c5!important;}
+.mission-hero-card,.dashboard-stat-card,.dashboard-block {background:#fff;border:1px solid #dbe4ef;box-shadow:0 3px 12px #24476b0a;border-radius:14px;}
+.mission-hero-card {grid-template-columns:minmax(0,1fr) minmax(230px,28%);gap:18px;padding:20px;}
+#tab-getkey .mission-hero-card h2 {font-size:1.12rem;text-align:left;margin:0;}
+.mission-brand-line {margin-bottom:2px;}.mission-brand-logo {color:#1874e8;font-size:1.95rem;letter-spacing:-.045em;}.mission-brand-logo span {color:#1874e8;font-size:.9rem;}
+.mission-hero-desc,.hero-action-note,.mission-progress-meta {color:#526681;}
+.mission-pill-row {gap:6px;margin-top:12px;}.mission-pill {border-radius:7px;padding:5px 9px;background:#f5f7fa;color:#344d6a;border-color:#dbe4ef;font-size:.78rem;}
+.mission-pill.success,.hero-reward-badge {background:#e9fbf3;color:#07875e;border-color:#a6eacb;}.mission-pill.info {background:#eff4ff;color:#2159c9;border-color:#c6d9fd;}.mission-pill.neutral {color:#344d6a;}
+.mission-progress-bar {background:#edf2f7;height:6px;}.mission-progress-fill {background:#07946a;}
+.mission-start-btn {min-height:46px;border-radius:8px;background:#07946a;font-size:.94rem;}.mission-start-btn:hover:not(:disabled) {filter:brightness(1.04);}
+.hero-reward-badge {align-self:flex-start;padding:5px 12px;font-size:.83rem;}.mission-hero-action {gap:8px;}.hero-action-note {font-size:.78rem;}
+.dashboard-stat-card .stat-value,.dashboard-block-head h3,.utility-link-card strong,.rate-rule-item strong,.rank-item strong,.top-reward-item strong {color:#17243a;}
+.dashboard-stat-card .stat-label,.dashboard-stat-card .stat-note,.dashboard-block-head p,.utility-link-card span,.rate-rule-item p,.rank-item span,.top-reward-item p {color:#61768e;}
+.rate-rule-item,.rank-item,.top-reward-item,.utility-link-card {background:#f8fafc;border-color:#e3eaf2;}
+.rate-rule-item.is-qualified {background:#ecfbf3;border-color:#bae9d2;}.rate-rule-badge {background:#e7f0ff;color:#245cbb;}.rank-item .rank-index {background:#e8f1ff;color:#1a61c7;}.rank-right,.top-reward-item span {color:#07875e;}
+.dashboard-inline-note,.empty-mini-state {background:#f0f6ff;border-color:#dce8fb;color:#45607f;}.dashboard-inline-note {margin-top:10px;}
+.utility-link-card:hover {border-color:#9fbce9;background:#eef5ff;}
+#tab-getkey .tizi-gk-popup-card {background:white;border-color:#dbe4ef;box-shadow:0 18px 48px #17243a30;}.token-id-wrap,.token-progress-meta,.token-progress-info,.token-warning {color:#526681!important;}.token-id-wrap code {color:#1768c5;background:#eff5ff;}.token-ttl-badge,.token-ttl-badge strong {color:#b03e49!important;}.token-progress-bar {background:#e8edf5;}.token-progress-fill {background:#07946a;}.tizi-gk-popup-close {color:#526681!important;background:#f3f6fa!important;border-color:#dbe4ef!important;}
+.claimed-key-vault {background:#f0fcf5;border-color:#a8ddc1;}.vault-code-box {background:#fff;color:#087c56;border-color:#9adac3;box-shadow:none;}
+.light-subpage .admin-panel-box,.light-subpage .stat-card,.light-subpage .task-card,.light-subpage .stat-box,.light-subpage .wd-card {background:#fff!important;border-color:#dbe4ef!important;box-shadow:0 3px 12px #24476b08;}
+.light-subpage .stat-card strong,.light-subpage .stat-box strong {color:#17243a!important;}.light-subpage .stat-card span,.light-subpage .stat-box span {color:#61768e;}
+.light-subpage .admin-tab-btn {background:#fff;color:#344d6a;border-color:#dbe4ef;}.light-subpage .admin-tab-btn.active {background:#e8f1ff;color:#175bc3;border-color:#aac7ef;}
+.light-subpage .admin-table th {background:#eef3f9;color:#385878;}.light-subpage .admin-table td {border-color:#e5ebf2;}.light-subpage .btn-sm {background:#f3f6fa;color:#385878;border-color:#dbe4ef;}.light-subpage .btn-sm.ok {color:#07875e;background:#e8fbf1;border-color:#b5e6d0;}.light-subpage .btn-sm.no {color:#c13a53;background:#fff0f3;border-color:#f5c0cd;}.light-subpage .btn-sm.money {color:#1c5eb6;background:#edf4ff;border-color:#c9ddf9;}
+.light-subpage .hidden-links-banner {background:#f7faff!important;border-color:#dbe4ef!important;}
+.light-subpage [style*="color:#fff"],.light-subpage [style*="color: #fff"],.light-subpage [style*="color:#dbe5f6"],.light-subpage [style*="color:#d5e0ec"] {color:#344d6a!important;}
+.light-subpage [style*="color:#a8f3ee"],.light-subpage [style*="color:#54e4ff"] {color:#1768c5!important;}
+.light-subpage [style*="color:#8ee7c7"],.light-subpage [style*="color: #8ee7c7"] {color:#07875e!important;}
+.light-subpage [style*="color:#ffe699"],.light-subpage [style*="color:#ffe3af"] {color:#9a6511!important;}.light-subpage [style*="color:#ffb6c4"] {color:#b93650!important;}
+.light-subpage [style*="background:rgba(6,13,26"],.light-subpage [style*="background:rgba(8,15,28"] {background:#f5f8fc!important;border-color:#dbe4ef!important;}
+.light-subpage .st-pill.approved,.light-subpage .badge-money.approved,.light-subpage .wd-badge.approved {color:#07875e;}.light-subpage .st-pill.pending,.light-subpage .badge-money.pending,.light-subpage .wd-badge.pending {color:#8a5b09;}.light-subpage .st-pill.rejected,.light-subpage .badge-money.rejected,.light-subpage .wd-badge.rejected {color:#b93650;}
+.settings-section {padding:16px 0;border-top:1px solid #e2e9f2;margin-top:16px;}.settings-section h4 {font-size:1rem;color:#17243a;}.settings-section p {font-size:.85rem;color:#61768e;margin:4px 0 12px;}.settings-tier-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;}.settings-tier-grid label {font-size:.82rem;color:#526681;}.settings-tier-grid input {margin-top:4px;}.settings-check {display:flex!important;align-items:center;gap:8px;margin:12px 0;}.admin-top-row {padding:10px;border-bottom:1px solid #e3eaf3;color:#344d6a;}
+@media(max-width:800px){.mission-hero-card,.mission-content-grid{grid-template-columns:1fr;}.dashboard-stats-grid{grid-template-columns:repeat(3,minmax(0,1fr));}#adminCreateUserForm{grid-template-columns:1fr!important;}}
+@media(max-width:520px){body.home-dashboard-page,body.light-subpage{padding:16px 10px 28px;}.dashboard-stats-grid{grid-template-columns:1fr;gap:8px;}.mission-hero-card,.dashboard-block{padding:14px;}.mission-brand-logo{font-size:1.65rem;}.mission-hero-action{padding:0;}.hero-reward-badge{display:none;}.dashboard-stat-card{padding:12px;}.rank-right{font-size:.85rem;}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+
+/* Dedicated ranking / reward pages */
+.subpage-nav{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:18px;flex-wrap:wrap;}
+#tab-getkey .subpage-nav .action{min-height:38px;font-size:.85rem;text-decoration:none;}
+.ranking-page{width:min(100%,880px);margin:0 auto;}
+.ranking-page #tab-getkey .tizi-getkey-container{width:min(100%,760px);}
+.ranking-description{color:#61768e;font-size:.88rem;}
+.ranking-summary{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:16px;color:#526681;font-size:.84rem;}
+.ranking-summary strong{color:#17243a;}
+.member-wallet-actions a.action{min-height:40px;}
+
+/* ===== Nâng cấp giao diện Nhiệm Vụ Vượt Link (TrafficSo1) ===== */
+.mission-brand-logo img {
+  max-height: 38px;
+  width: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 6px rgba(37, 99, 235, 0.25));
+}
+
+.mission-hero-card {
+  position: relative;
+  overflow: hidden;
+  transition: box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+.mission-hero-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 15% 0%, rgba(37, 99, 235, 0.10), transparent 55%),
+              radial-gradient(circle at 100% 100%, rgba(4, 181, 207, 0.09), transparent 55%);
+  pointer-events: none;
+}
+
+.mission-pill {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mission-pill:hover {
+  transform: translateY(-1px);
+}
+
+.dashboard-stat-card,
+.dashboard-block,
+.utility-link-card,
+.rate-rule-item {
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.dashboard-stat-card:hover,
+.utility-link-card:hover,
+.rate-rule-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(17, 24, 39, 0.1);
+}
+
+.mission-start-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.mission-start-btn::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -60%;
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: skewX(-20deg);
+  transition: left 0.5s ease;
+  pointer-events: none;
+}
+
+.mission-start-btn:hover:not(:disabled)::after {
+  left: 130%;
+}
+
+.hero-reward-badge {
+  transition: transform 0.2s ease;
+}
+
+.mission-hero-action:hover .hero-reward-badge {
+  transform: scale(1.04);
+}
+
+#tab-getkey .custom-select-menu {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(84, 228, 255, 0.5) transparent;
+}
+
+#tab-getkey .custom-select-menu::-webkit-scrollbar {
+  width: 6px;
+}
+
+#tab-getkey .custom-select-menu::-webkit-scrollbar-thumb {
+  background: rgba(84, 228, 255, 0.5);
+  border-radius: 999px;
+}
+
+#tab-getkey .primary:focus-visible,
+#tab-getkey .action:focus-visible,
+.mission-start-btn:focus-visible,
+.utility-link-card:focus-visible,
+.custom-select-trigger:focus-visible {
+  outline: 2px solid #54e4ff;
+  outline-offset: 2px;
+}
+
+.rate-rule-item.is-qualified .rate-rule-badge {
+  background: rgba(16, 185, 129, 0.22);
+  color: #059669;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mission-hero-card,
+  .dashboard-stat-card,
+  .utility-link-card,
+  .rate-rule-item,
+  .mission-start-btn::after,
+  .mission-pill,
+  .hero-reward-badge {
+    transition: none !important;
+  }
+  .mission-start-btn::after { display: none; }
+}

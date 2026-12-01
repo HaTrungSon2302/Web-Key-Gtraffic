@@ -14,7 +14,7 @@ const APP_CONFIG = {
   tokenTtl: 600,
 
   // Số tiền mặc định (VNĐ) cộng cho User sau mỗi lần Get Key được duyệt tiền
-  defaultRewardPerKey: 250,
+  defaultRewardPerKey: 350,
 
   // Chế độ tự động duyệt cộng tiền khi hoàn thành tới trang key.html (false = Chờ Admin duyệt tay trong Dashboard, true = Tự động cộng tiền luôn)
   autoApproveTaskMoney: false,
@@ -24,8 +24,6 @@ const APP_CONFIG = {
   adminPassword: '123',
 
   // Tài khoản & Mật khẩu đăng nhập trực tiếp vào https://sso.trafficso1.com/api/identity/Login để đọc số View & Tiền thật 24/24
-  ts1Username: 'minh220809',
-  ts1Password: '112233',
 
   // Đường dẫn 2 trang ẩn (Chỉ ai biết link mới vào được)
   hiddenWithdrawPath: '/rut-tien-vip.html',
@@ -48,10 +46,22 @@ const GAMES_LIST = [
   { id: 'ds-games-ipa', name: 'Ds Games IPA', hours: 24, devices: 1, icon: 'icons/ds-games-ipa.png' }
 ];
 
+const RATE_UPGRADE_RULES = [
+  { minLinksPerDay: 300, maintainDays: 3, rewardRate: 400 },
+  { minLinksPerDay: 500, maintainDays: 3, rewardRate: 500 },
+  { minLinksPerDay: 800, maintainDays: 3, rewardRate: 600 }
+];
+
+const TOP_REWARD_RULES = [
+  { rank: 1, bonus: 200000, label: 'Top 1 Thưởng Ngày' },
+  { rank: 2, bonus: 100000, label: 'Top 2 Thưởng Ngày' },
+  { rank: 3, bonus: 50000, label: 'Top 3 Thưởng Ngày' }
+];
+
 // ============================================================================
 // CLOUD REALTIME DATABASE KHÔNG GIỚI HẠN (textdb.dev) + SMART MERGE
 // ============================================================================
-const CLOUD_DB_URL = 'https://textdb.dev/api/data/webkey_cheat_gtraffic_v1';
+const CLOUD_DB_URL = ''; // disabled: never sync private records to an unauthenticated third-party database
 
 const DB_KEYS = {
   USERS: 'gk_system_users_v1',
@@ -230,6 +240,7 @@ async function pullRemoteDatabase(forceOverwriteFromRemote = false) {
   try {
     let remote = null;
     try {
+      if (!CLOUD_DB_URL) throw new Error('Cloud sync disabled');
       const rCloud = await fetch(CLOUD_DB_URL + '?t=' + Date.now(), { cache: 'no-store' });
       if (rCloud.ok) {
         const text = await rCloud.text();
@@ -344,6 +355,7 @@ async function pushRemoteDatabase(restoredUsername = '') {
   try {
     let remote = null;
     try {
+      if (!CLOUD_DB_URL) throw new Error('Cloud sync disabled');
       const rCloud = await fetch(CLOUD_DB_URL + '?t=' + Date.now(), { cache: 'no-store' });
       if (rCloud.ok) {
         const text = await rCloud.text();
@@ -399,6 +411,7 @@ async function pushRemoteDatabase(restoredUsername = '') {
     // QUAN TRỌNG: Trình duyệt Chrome chặn hoàn toàn lệnh fetch có keepalive: true nếu dữ liệu > 64KB!
     // Vì vậy tuyệt đối KHÔNG bật keepalive khi dữ liệu > 45KB để đảm bảo 100% lệnh Tạo Tài Khoản luôn đẩy lên Cloud DB thành công!
     try {
+      if (!CLOUD_DB_URL) throw new Error('Cloud sync disabled');
       await fetch(CLOUD_DB_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
@@ -495,6 +508,57 @@ function getAllUsers() {
 function saveAllUsers(users) {
   localStorage.setItem(DB_KEYS.USERS, JSON.stringify(users));
   pushRemoteDatabase();
+}
+
+
+const DAY_MS = 86400000;
+function startOfLocalDay(ts = Date.now()) {
+  return Math.floor((Number(ts) + 7 * 3600000) / DAY_MS) * DAY_MS - 7 * 3600000;
+}
+function taskTime(t) { return Number(t.completedAt || t.createdAt || 0); }
+function getRateRules() {
+  const raw = getSystemSettings().rateRules;
+  const rules = Array.isArray(raw) && raw.length === 3 ? raw : RATE_UPGRADE_RULES;
+  return rules.map((r,i) => ({minLinksPerDay: Math.max(1, Math.floor(Number(r.minLinksPerDay) || RATE_UPGRADE_RULES[i].minLinksPerDay)), maintainDays: 3, rewardRate: Math.max(0, Math.floor(Number(r.rewardRate) || RATE_UPGRADE_RULES[i].rewardRate))})).sort((a,b)=>a.minLinksPerDay-b.minLinksPerDay);
+}
+function getBaseRate() { const n = Number(getSystemSettings().rewardPerKey); return Number.isFinite(n) && n >= 0 ? n : APP_CONFIG.defaultRewardPerKey; }
+function getApprovedTasksOfUser(user) {
+  if (!user || !user.id) return [];
+  return getAllKeyTasks().filter(t => t && t.moneyStatus === 'approved' && t.linkVisited && t.userId === user.id);
+}
+function countsByDay(tasks) {
+  const m = new Map(); const now = Date.now();
+  for (const t of tasks) { const ts = taskTime(t); if (ts > 0 && ts <= now) { const d = startOfLocalDay(ts); m.set(d, (m.get(d)||0)+1); } }
+  return m;
+}
+function getDailyApprovedCounts(user, unused = '', days = 7) {
+  const m = countsByDay(getApprovedTasksOfUser(user)); const today = startOfLocalDay();
+  return Array.from({length: days},(_,i)=>{ const dayStart = today - (days-1-i)*DAY_MS; return {dayStart, label:new Date(dayStart).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit'}),count:m.get(dayStart)||0}; });
+}
+function getUserRateTierInfo(user) {
+  const rules = getRateRules(), baseRate = getBaseRate(), m = countsByDay(getApprovedTasksOfUser(user));
+  const days = [...m.keys()].sort((a,b)=>a-b); const today = startOfLocalDay();
+  const evaluated = rules.map(rule=>{
+    let longest=0, streak=0, prev=null;
+    for (const day of days) { if ((m.get(day)||0) >= rule.minLinksPerDay) { streak = prev === day-DAY_MS ? streak+1 : 1; longest=Math.max(longest,streak); prev=day; } else { streak=0; prev=null; } }
+    let activeStreak=0; let d=(m.get(today)||0)>=rule.minLinksPerDay?today:today-DAY_MS;
+    while ((m.get(d)||0)>=rule.minLinksPerDay) { activeStreak++; d-=DAY_MS; }
+    return {...rule, qualified:longest>=3, activeStreak:Math.min(3,activeStreak)};
+  });
+  const currentTier=evaluated.filter(r=>r.qualified && r.rewardRate>=baseRate).sort((a,b)=>b.rewardRate-a.rewardRate)[0]||null;
+  const currentRate=Math.max(baseRate,currentTier?.rewardRate||0);
+  return {baseRate,currentRate,currentTier,nextTier:evaluated.find(r=>r.rewardRate>currentRate && !r.qualified),recent3Days:getDailyApprovedCounts(user,'',3),todayCount:m.get(today)||0,rules:evaluated};
+}
+function getLeaderboardByApprovedTasks(limit = 10, days = 1, dayOffset = 0) {
+  const end = startOfLocalDay()+DAY_MS-dayOffset*DAY_MS, start=end-days*DAY_MS;
+  const users=getAllUsers().filter(u=>u && u.username && u.status==='approved');
+  const rows=new Map(users.map(u=>[u.id,{id:u.id,username:u.username,count:0,reward:0}]));
+  for(const t of getAllKeyTasks()) { if(!t || !t.linkVisited || t.moneyStatus!=='approved' || taskTime(t)<start || taskTime(t)>=end) continue; const r=rows.get(t.userId); if(r){r.count++;r.reward+=Number(t.rewardAmount)||0;} }
+  return [...rows.values()].filter(r=>r.count>0).sort((a,b)=>b.count-a.count||b.reward-a.reward||a.username.localeCompare(b.username,'vi')).slice(0,limit);
+}
+function getTopRewardRules() {
+  const values=getSystemSettings().topBonuses;
+  return TOP_REWARD_RULES.map((r,i)=>({...r,bonus:Array.isArray(values)&&Number.isFinite(Number(values[i]))?Math.max(0,Math.floor(Number(values[i]))):r.bonus}));
 }
 
 function getCurrentUser() {
@@ -972,7 +1036,7 @@ function getIpUsageStatus(clientIp) {
 
   const approvedTasksOnIp = tasks.filter(t => {
     if (t.createdAt < oneDayAgo) return false;
-    if (t.moneyStatus !== 'approved') return false;
+    if (!t.linkVisited || t.moneyStatus === 'rejected') return false;
     const tIp = t.linkIp || t.userIp || t.startIp || t.arrivalIp || '';
     return tIp === cleanIp;
   });
@@ -1037,7 +1101,7 @@ function computeSigHash(rawSig, taskId) {
 // Tạo link rút gọn TrafficSo1 khi User bấm Get Key (Chỉ gọi 1 lần duy nhất khi bấm nút, và tự động dùng link chuẩn st?apikey=... nếu IP đang tạm nghỉ chống Rate Limit 1015)
 async function createTrafficSo1ProtectedShortLink(destinationUrl) {
   const token = APP_CONFIG.apiToken.trim();
-  const fallbackSt = buildShortenerQuickLink(destinationUrl);
+  if (!token) return { ok: false, message: 'Chưa cấu hình dịch vụ nhiệm vụ được phép sử dụng.' }; 
   try {
     const controller = new AbortController();
     const tId = setTimeout(() => controller.abort(), 2500);
@@ -1051,7 +1115,7 @@ async function createTrafficSo1ProtectedShortLink(destinationUrl) {
       }
     }
   } catch (e) {}
-  return { ok: true, shortId: 'TS1_DIRECT', shortUrl: fallbackSt };
+  return { ok: false, message: 'Dịch vụ chưa trả về mã nhiệm vụ hợp lệ.' };
 }
 
 // Khi User bấm Get Key -> Tạo bản ghi nhiệm vụ lấy key:
@@ -1079,7 +1143,7 @@ function createKeyTaskRecord(user, game, keyString, tokenShort, shortUrl, safeDe
     checkipRegion: (checkIpMeta && checkIpMeta.region) || '',
     checkipVerifyUrl: `https://checkip.com.vn/locator?host=${encodeURIComponent(userIp)}`,
     ipCheckNote: '',     // Ghi chú Lượt 1/2 hoặc Lượt 2/2 của IP (Được duyệt) hoặc Quá 2 lượt/IP (Không duyệt)
-    rewardAmount: Number(settings.rewardPerKey) || APP_CONFIG.defaultRewardPerKey,
+    rewardAmount: getUserRateTierInfo(user).currentRate,
     linkVisited: false,
     moneyStatus: 'pending', // 'pending' | 'approved' | 'rejected'
     createdAt: Date.now(),
@@ -1105,7 +1169,7 @@ function markTaskReachedDestination(taskId, currentIp = '', providedSig = '', ch
 
   const task = tasks[idx];
   // Nếu link này đã được duyệt hoặc từ chối rồi thì giữ nguyên kết quả, không bao giờ cộng tiền lặp lại
-  if (task.linkVisited && (task.moneyStatus === 'approved' || task.moneyStatus === 'rejected')) {
+  if (task.linkVisited) {
     return task;
   }
 
@@ -1144,6 +1208,12 @@ function markTaskReachedDestination(taskId, currentIp = '', providedSig = '', ch
 
   // LỚP 2: Kiểm tra thời gian vượt link thực tế (Chống tool bypass nhảy trang dưới 35 giây)
   const elapsedSeconds = Math.floor((now - (Number(task.createdAt) || now)) / 1000);
+  if (elapsedSeconds > APP_CONFIG.tokenTtl) {
+    task.moneyStatus = 'rejected';
+    task.ipCheckNote = 'Phiên nhiệm vụ đã hết hạn.';
+    saveAllKeyTasks(tasks);
+    return task;
+  }
   if (elapsedSeconds < minBypassSeconds) {
     task.moneyStatus = 'rejected';
     task.ipCheckNote = `✖ Phát hiện vượt link bất thường (${elapsedSeconds}s < ${minBypassSeconds}s đếm ngược của TrafficSo1) — Không duyệt tiền`;
@@ -1186,7 +1256,7 @@ function markTaskReachedDestination(taskId, currentIp = '', providedSig = '', ch
   const savedOldMap = getSavedOldIpsMap();
   const approvedCountOnThisIp = tasks.filter(t =>
     t.id !== task.id &&
-    t.moneyStatus === 'approved' &&
+    t.linkVisited && t.moneyStatus !== 'rejected' &&
     (t.linkIp === cleanIp || t.userIp === cleanIp || t.startIp === cleanIp || t.arrivalIp === cleanIp) &&
     t.createdAt >= oneDayAgo
   ).length;
@@ -1196,9 +1266,8 @@ function markTaskReachedDestination(taskId, currentIp = '', providedSig = '', ch
   if (approvedCountOnThisIp < maxPerIp && !savedOldMap[cleanIp]) {
     // LƯỢT 1/2 HOẶC LƯỢT 2/2 TRÊN CÙNG IP & ĐÃ ĐỐI CHIẾU CHUẨN CHECKIP.COM.VN -> TỰ ĐỘNG DUYỆT CỘNG TIỀN!
     const currentTurn = approvedCountOnThisIp + 1;
-    task.moneyStatus = 'approved';
-    task.ipCheckNote = `✔ Chuẩn checkip.com.vn: ${cleanIp}${ispLabel} | Mã: ${task.trafficShortId} (${elapsedSeconds}s) | Lượt ${currentTurn}/${maxPerIp} — Tự động duyệt tiền`;
-    creditUserBalance(task.userId, task.rewardAmount, task.username, false);
+    task.moneyStatus = 'pending';
+    task.ipCheckNote = `Đã tới trang đích; chờ Admin đối soát với nhà cung cấp. IP: ${cleanIp}${ispLabel} | Mã: ${task.trafficShortId} (${elapsedSeconds}s) | Lượt ${currentTurn}/${maxPerIp} — Chờ đối soát`;
     if (currentTurn >= maxPerIp) {
       saveOldIpToHistory(cleanIp);
     }
@@ -1223,6 +1292,7 @@ function adminUpdateTaskMoneyStatus(taskId, newStatus) {
 
   const task = tasks[idx];
   const oldStatus = task.moneyStatus;
+  if (newStatus === 'approved' && (!task.linkVisited || oldStatus === 'rejected')) return { ok: false, message: 'Chỉ duyệt nhiệm vụ đã tới đích và được đối soát hợp lệ.' };
   if (oldStatus === newStatus) {
     return { ok: true, task };
   }
@@ -1289,7 +1359,9 @@ function createWithdrawalRequest(userId, amount, bankName, accountNumber, accoun
   if (uIdx === -1) return { ok: false, message: 'Không tìm thấy tài khoản!' };
 
   const user = users[uIdx];
-  const reqAmount = Number(amount) || 0;
+  if (user.status !== 'approved') return {ok:false,message:'Tài khoản chưa được kích hoạt.'};
+  const reqAmount = Number(amount);
+  if (!Number.isSafeInteger(reqAmount) || reqAmount <= 0 || !String(bankName||'').trim() || !String(accountNumber||'').trim() || !String(accountHolder||'').trim()) return {ok:false,message:'Thông tin rút tiền không hợp lệ.'};
   const minW = Number(settings.minWithdraw) || 10000;
 
   if (reqAmount < minW) {
@@ -1301,7 +1373,7 @@ function createWithdrawalRequest(userId, amount, bankName, accountNumber, accoun
 
   users[uIdx].balance = Number(user.balance) - reqAmount;
   users[uIdx].updatedAt = Date.now();
-  saveAllUsers(users);
+  localStorage.setItem(DB_KEYS.USERS, JSON.stringify(users));
 
   const withdrawals = getAllWithdrawals();
   const newReq = {
@@ -1329,9 +1401,10 @@ function adminUpdateWithdrawalStatus(wdId, newStatus) {
   const wd = list[idx];
   const oldStatus = wd.status;
   if (oldStatus === newStatus) return { ok: true };
+  if (oldStatus !== 'pending') return {ok:false,message:'Lệnh đã được xử lý.'};
 
   if (oldStatus !== 'rejected' && newStatus === 'rejected') {
-    creditUserBalance(wd.userId, wd.amount);
+    creditUserBalance(wd.userId, wd.amount, wd.username, false);
   } else if (oldStatus === 'rejected' && newStatus !== 'rejected') {
     creditUserBalance(wd.userId, -wd.amount);
   }
@@ -1405,6 +1478,13 @@ function formatDurationText(hours) {
   return h % 24 === 0 ? `${h / 24} Ngày` : `${h} Giờ`;
 }
 
+// Ảnh đại diện dự phòng cho icon game (dùng khi file icons/xxx.png chưa được tải lên server, tránh hiện icon vỡ)
+function gameIconFallbackUri(name) {
+  const letter = String(name || '?').trim().charAt(0).toUpperCase() || '?';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="14" fill="#2563eb"/><text x="32" y="41" font-family="Arial,Helvetica,sans-serif" font-size="26" font-weight="700" fill="#ffffff" text-anchor="middle">${letter}</text></svg>`;
+  return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+}
+
 function formatVND(amount) {
   return (Number(amount) || 0).toLocaleString('vi-VN') + ' đ';
 }
@@ -1433,8 +1513,9 @@ function showToast(message, type = 'success') {
   toast.className = `tizi-toast ${type === 'success' ? 'success' : 'error'}`;
   toast.innerHTML = `
     <span style="font-size:1.1rem;">${type === 'success' ? '✔' : '⚠'}</span>
-    <span>${message}</span>
+    <span></span>
   `;
+  toast.lastElementChild.textContent = String(message);
   container.appendChild(toast);
   setTimeout(() => {
     toast.style.opacity = '0';
